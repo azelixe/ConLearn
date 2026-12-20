@@ -1,0 +1,8 @@
+{
+  "appId": "com.azelixe.conlearn",
+  "appName": "ConLearn",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
