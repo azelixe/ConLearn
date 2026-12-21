@@ -12921,6 +12921,143 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
     restoreFullStateOnBoot();
   }
 })();
+    (function applyConLearnPatch15ExportFix() {
+  'use strict';
+
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const res = String(reader.result || '');
+        const idx = res.indexOf(',');
+        resolve(idx >= 0 ? res.slice(idx + 1) : res);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  function safeFilename(name, fallback) {
+    const clean = String(name || fallback || 'export.json')
+      .replace(/[\\/:*?"<>|]+/g, '_')
+      .replace(/\s+/g, '_')
+      .trim();
+    return clean || 'export.json';
+  }
+
+  window.downloadBlobCrossPlatform = async function (filename, contentOrBlob, mimeType) {
+    const finalName = safeFilename(filename, 'course.json');
+    const mime = mimeType || (finalName.endsWith('.txt') ? 'text/plain;charset=utf-8' : 'application/json;charset=utf-8');
+    const blob = contentOrBlob instanceof Blob
+      ? contentOrBlob
+      : new Blob([typeof contentOrBlob === 'string' ? contentOrBlob : JSON.stringify(contentOrBlob, null, 2)], { type: mime });
+
+    const cap = window.Capacitor;
+    const plugins = cap && cap.Plugins ? cap.Plugins : {};
+    const fs = plugins.Filesystem;
+    const share = plugins.Share;
+
+    if (fs && typeof fs.writeFile === 'function') {
+      try {
+        const b64 = await blobToBase64(blob);
+        const dirs = ['CACHE', 'DOCUMENTS', 'DATA', 'EXTERNAL'];
+        let writtenUri = null;
+        for (const dir of dirs) {
+          try {
+            const res = await fs.writeFile({
+              path: finalName,
+              data: b64,
+              directory: dir
+            });
+            if (res && res.uri) {
+              writtenUri = res.uri;
+              break;
+            }
+          } catch (_) {}
+        }
+
+        if (writtenUri) {
+          if (share && typeof share.share === 'function') {
+            try {
+              await share.share({
+                title: finalName,
+                url: writtenUri,
+                dialogTitle: finalName
+              });
+              return true;
+            } catch (shareErr) {
+              if (shareErr && /cancel|abort|dismiss/i.test(String(shareErr.message || shareErr))) {
+                return true;
+              }
+            }
+          }
+          if (typeof window.showToast === 'function') {
+            window.showToast('Saved: ' + finalName);
+          } else {
+            alert('Сохранено: ' + finalName);
+          }
+          return true;
+        }
+      } catch (_) {}
+    }
+
+    if (navigator.share && typeof navigator.canShare === 'function') {
+      try {
+        const fileObj = new File([blob], finalName, { type: mime });
+        if (navigator.canShare({ files: [fileObj] })) {
+          await navigator.share({ files: [fileObj], title: finalName });
+          return true;
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return true;
+      }
+    }
+
+    try {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = finalName;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        try { document.body.removeChild(a); } catch (_) {}
+        try { URL.revokeObjectURL(url); } catch (_) {}
+      }, 2000);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  };
+
+  window.downloadJsonFile = function (filename, dataObj) {
+    const str = typeof dataObj === 'string' ? dataObj : JSON.stringify(dataObj, null, 2);
+    return window.downloadBlobCrossPlatform(filename, str, 'application/json;charset=utf-8');
+  };
+
+  window.exportCourseJson = function (courseId) {
+    const cid = courseId || window.activeCourseId;
+    const list = Array.isArray(window.courses) ? window.courses : [];
+    const c = list.find(x => x.id === cid);
+    if (!c) return;
+    const copy = JSON.parse(JSON.stringify(c));
+    copy.originId = c.originId || c.id;
+    const fname = safeFilename(c.name || 'course', 'course') + '.json';
+    return window.downloadBlobCrossPlatform(fname, JSON.stringify(copy, null, 2), 'application/json;charset=utf-8');
+  };
+
+  window.exportAllCoursesBackup = function () {
+    const payload = {
+      backupType: 'conlearn_all',
+      version: 21,
+      exportedAt: new Date().toISOString(),
+      courses: Array.isArray(window.courses) ? window.courses : [],
+      folders: Array.isArray(window.folders) ? window.folders : []
+    };
+    return window.downloadBlobCrossPlatform('ConLearn_Backup_v21.json', JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
+  };
+})();
 </script>
 </body>
 </html>
