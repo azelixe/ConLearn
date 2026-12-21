@@ -12921,234 +12921,312 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
     restoreFullStateOnBoot();
   }
 })();
-    (function applyConLearnCleanExportAndImportV2() {
+    (function applyConLearnCleanExportAndImportV3() {
   'use strict';
 
+  var JSON_MIME = 'application/json';
+
+  /* ---------- 1. Выбор файлов: любой тип для json и txt ---------- */
+  function relaxInput(inp) {
+    if (!inp || inp.type !== 'file') return;
+    var acc = (inp.getAttribute('accept') || '').toLowerCase();
+    if (acc !== '*/*' && /json|txt|text/.test(acc)) inp.setAttribute('accept', '*/*');
+  }
   function relaxFileInputs() {
-    document.querySelectorAll('input[type="file"]').forEach(function (inp) {
-      var acc = (inp.getAttribute('accept') || '').toLowerCase();
-      if (acc.indexOf('json') !== -1 || acc.indexOf('txt') !== -1 || acc.indexOf('text') !== -1) {
-        inp.setAttribute('accept', '*/*');
-      }
-    });
+    document.querySelectorAll('input[type="file"]').forEach(relaxInput);
   }
-
   relaxFileInputs();
-  document.addEventListener('click', relaxFileInputs, true);
+  document.addEventListener('click', function (e) { relaxInput(e.target); relaxFileInputs(); }, true);
+  // input, созданный в JS и не добавленный в DOM
+  var nativeInputClick = HTMLInputElement.prototype.click;
+  HTMLInputElement.prototype.click = function () {
+    relaxInput(this);
+    return nativeInputClick.apply(this, arguments);
+  };
 
-  function safeFilename(name, fallback) {
-    var clean = String(name || fallback || 'course.json')
-      .replace(/[\\/:*?"<>|\s]+/g, '_')
-      .replace(/_+/g, '_')
-      .replace(/^_|_$/g, '');
-    return clean || 'course.json';
+  /* ---------- 2. Данные приложения ---------- */
+  // typeof нужен на случай, если в приложении объявлено через let/const
+  function getCourses() {
+    var list = typeof courses !== 'undefined' ? courses : window.courses;
+    return Array.isArray(list) ? list : [];
   }
-
-  function getActiveOrFirstCourse(courseIdHint) {
-    var list = Array.isArray(window.courses) ? window.courses : [];
-    if (courseIdHint) {
-      var byHint = list.find(function (c) { return c.id === courseIdHint; });
-      if (byHint) return byHint;
-    }
-    return list.find(function (c) { return c.id === window.activeCourseId; }) || list[0] || null;
+  function getFolders() {
+    var list = typeof folders !== 'undefined' ? folders : window.folders;
+    return Array.isArray(list) ? list : [];
   }
-
-  function serializeCourse(courseObj) {
-    var copy = JSON.parse(JSON.stringify(courseObj));
-    copy.originId = courseObj.originId || courseObj.id;
+  function getActiveOrFirstCourse(idHint) {
+    var list = getCourses();
+    var activeId = typeof activeCourseId !== 'undefined' ? activeCourseId : window.activeCourseId;
+    return list.find(function (c) { return c.id === idHint; }) ||
+      list.find(function (c) { return c.id === activeId; }) ||
+      list[0] || null;
+  }
+  function serializeCourse(obj, source) {
+    var copy = JSON.parse(JSON.stringify(obj));
+    copy.originId = obj.originId || (source && (source.originId || source.id)) || obj.id;
     return JSON.stringify(copy, null, 2);
   }
+  function serializeAny(obj) {
+    return obj && typeof obj === 'object' && Array.isArray(obj.sections)
+      ? serializeCourse(obj)
+      : JSON.stringify(obj, null, 2);
+  }
 
-  async function saveToDevice(cleanName, content, mimeType) {
-    var mime = mimeType || 'application/json';
+  function buildCourseFile(idHint) {
+    var source = getActiveOrFirstCourse(idHint);
+    var obj = source;
+    if (!idHint && typeof window.buildExportCourseObject === 'function') {
+      var sel = document.getElementById('share-scope-select');
+      obj = window.buildExportCourseObject(sel ? sel.value : 'all', false);
+    }
+    if (!obj) return null;
+    return {
+      name: safeFilename((obj.name || 'course') + '.json'),
+      content: serializeCourse(obj, source),
+      mime: JSON_MIME
+    };
+  }
+  function buildBackupFile() {
+    return {
+      name: 'ConLearn_Backup_v21.json',
+      content: JSON.stringify({
+        backupType: 'conlearn_all',
+        version: 21,
+        exportedAt: new Date().toISOString(),
+        courses: getCourses(),
+        folders: getFolders()
+      }, null, 2),
+      mime: JSON_MIME
+    };
+  }
+
+  /* ---------- 3. Вспомогательное ---------- */
+  function safeFilename(name) {
+    var clean = String(name || 'course.json')
+      .replace(/[\u0000-\u001f\\\/:*?"<>|\s]+/g, '_')
+      .replace(/_+/g, '_')
+      .replace(/^[_.]+|_+$/g, '');
+    var dot = clean.lastIndexOf('.');
+    var ext = dot > 0 ? clean.slice(dot) : '.json';
+    var base = (dot > 0 ? clean.slice(0, dot) : clean).slice(0, 60);
+    return (base || 'course') + ext;
+  }
+  // Уникальное имя: на Android 11+ нельзя перезаписать файл,
+  // созданный прошлой установкой приложения
+  function stampName(name) {
+    var d = new Date();
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    var stamp = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) +
+      '_' + p(d.getHours()) + '-' + p(d.getMinutes()) + '-' + p(d.getSeconds());
+    var dot = name.lastIndexOf('.');
+    return name.slice(0, dot) + '_' + stamp + name.slice(dot);
+  }
+
+  function toast(text) {
+    var old = document.getElementById('cl-toast');
+    if (old) old.remove();
+    var el = document.createElement('div');
+    el.id = 'cl-toast';
+    el.textContent = text;
+    el.style.cssText = 'position:fixed;left:12px;right:12px;bottom:24px;z-index:2147483647;' +
+      'background:#222;color:#fff;padding:12px 14px;border-radius:10px;font-size:14px;' +
+      'line-height:1.4;white-space:pre-line;word-break:break-all;box-shadow:0 4px 16px rgba(0,0,0,.35)';
+    el.onclick = function () { el.remove(); };
+    document.body.appendChild(el);
+    setTimeout(function () { el.remove(); }, 7000);
+  }
+
+  function isNative() {
     var cap = window.Capacitor;
-    var plugins = cap && cap.Plugins ? cap.Plugins : {};
-    var fs = plugins.Filesystem;
-    var share = plugins.Share;
+    return !!(cap && cap.isNativePlatform && cap.isNativePlatform());
+  }
+  function plugin(name) {
+    var cap = window.Capacitor;
+    return cap && cap.Plugins ? cap.Plugins[name] : null;
+  }
+  function isCancel(e) {
+    return !!e && (e.name === 'AbortError' || /cancel|abort|dismiss/i.test(String(e.message || e)));
+  }
 
-    if (fs && typeof fs.writeFile === 'function') {
-      try {
-        try {
-          if (typeof fs.mkdir === 'function') {
-            await fs.mkdir({ path: 'ConLearn', directory: 'DOCUMENTS', recursive: true });
-          }
-        } catch (_) {}
-        await fs.writeFile({
-          path: 'ConLearn/' + cleanName,
-          data: content,
-          directory: 'DOCUMENTS',
-          encoding: 'utf8',
-          recursive: true
-        });
-      } catch (_) {}
+  function anchorDownload(file) {
+    var url = URL.createObjectURL(new Blob([file.content], { type: file.mime + ';charset=utf-8' }));
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { a.remove(); URL.revokeObjectURL(url); }, 1500);
+  }
 
-      if (share && typeof share.share === 'function') {
+  /* ---------- 4. СКАЧАТЬ ---------- */
+  async function downloadFile(file) {
+    if (isNative()) {
+      var fs = plugin('Filesystem');
+      if (!fs) { toast('❌ Плагин Filesystem не найден'); return false; }
+      var name = stampName(file.name);
+      var targets = [
+        { directory: 'EXTERNAL_STORAGE', folder: 'Download/ConLearn', shown: 'Download/ConLearn' },
+        { directory: 'DOCUMENTS', folder: 'ConLearn', shown: 'Documents/ConLearn' }
+      ];
+      var lastError = null;
+      for (var i = 0; i < targets.length; i++) {
+        var t = targets[i];
         try {
-          var cacheRes = await fs.writeFile({
-            path: cleanName,
-            data: content,
-            directory: 'CACHE',
-            encoding: 'utf8'
+          await fs.writeFile({
+            path: t.folder + '/' + name,
+            data: file.content,
+            directory: t.directory,
+            encoding: 'utf8',
+            recursive: true
           });
-          if (cacheRes && cacheRes.uri) {
-            await share.share({
-              title: cleanName,
-              url: cacheRes.uri,
-              dialogTitle: cleanName
-            });
-            return true;
-          }
+          toast('✅ Сохранено:\nВнутренняя память/' + t.shown + '/' + name);
+          return true;
         } catch (e) {
-          if (e && /cancel|abort|dismiss/i.test(String(e.message || e))) return true;
+          lastError = e;
+          console.warn('ConLearn save failed:', t.shown, e);
         }
       }
+      toast('❌ Не удалось сохранить: ' + ((lastError && lastError.message) || lastError) +
+        '\nИспользуйте «📤 Поделиться».');
+      return false;
     }
 
     if (typeof window.showSaveFilePicker === 'function') {
       try {
-        var ext = cleanName.indexOf('.') !== -1 ? cleanName.slice(cleanName.lastIndexOf('.')) : '.json';
-        var acceptObj = {};
-        acceptObj[mime] = [ext];
+        var accept = {};
+        accept[file.mime] = [file.name.slice(file.name.lastIndexOf('.'))];
         var handle = await window.showSaveFilePicker({
-          suggestedName: cleanName,
-          types: [{ description: 'File', accept: acceptObj }]
+          suggestedName: file.name,
+          types: [{ description: 'File', accept: accept }]
         });
         var writable = await handle.createWritable();
-        await writable.write(content);
+        await writable.write(file.content);
         await writable.close();
+        // браузер не сообщает полный путь, только имя
+        toast('✅ Файл сохранён: ' + handle.name);
         return true;
       } catch (e) {
-        if (e && e.name === 'AbortError') return true;
+        if (e && e.name === 'AbortError') return false;
       }
     }
-
-    try {
-      if (navigator.share) {
-        var fileObj = new File([new Blob([content], { type: mime })], cleanName, { type: mime });
-        if (!navigator.canShare || navigator.canShare({ files: [fileObj] })) {
-          await navigator.share({ files: [fileObj], title: cleanName });
-          return true;
-        }
-      }
-    } catch (err) {
-      if (err && err.name === 'AbortError') return true;
-    }
-
-    try {
-      var blobUrl = URL.createObjectURL(new Blob([content], { type: mime + ';charset=utf-8' }));
-      var a = document.createElement('a');
-      a.href = blobUrl;
-      a.download = cleanName;
-      a.style.display = 'none';
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(function () {
-        try { document.body.removeChild(a); } catch (_) {}
-        try { URL.revokeObjectURL(blobUrl); } catch (_) {}
-      }, 1500);
-    } catch (_) {}
-
+    anchorDownload(file);
+    toast('⬇️ Скачивание в папку загрузок браузера: ' + file.name);
     return true;
   }
 
-  window.triggerFileDownload = function (text, mimeType, ext, desc, filename) {
-    var cleanName = safeFilename(filename || ('file' + (ext || '.json')), 'file.json');
-    return saveToDevice(cleanName, String(text || ''), mimeType || 'application/json');
-  };
-
-  window.triggerJsonDownload = function (obj, filename) {
-    var cleanName = safeFilename(filename || 'course.json', 'course.json');
-    var payload = (obj && typeof obj === 'object' && obj.id && Array.isArray(obj.sections))
-      ? serializeCourse(obj)
-      : JSON.stringify(obj, null, 2);
-    return saveToDevice(cleanName, payload, 'application/json');
-  };
-
-  window.downloadBlobCrossPlatform = function (arg1, arg2, arg3) {
-    if (arg1 instanceof Blob) {
-      var fname = safeFilename(arg2, 'course.json');
-      var reader = new FileReader();
-      reader.onload = function () {
-        saveToDevice(fname, String(reader.result || ''), arg3 || arg1.type || 'application/json');
-      };
-      reader.readAsText(arg1, 'utf-8');
-      return Promise.resolve(true);
-    }
-    var content = typeof arg2 === 'string' ? arg2 : JSON.stringify(arg2, null, 2);
-    return saveToDevice(safeFilename(arg1, 'course.json'), content, arg3 || 'application/json');
-  };
-
-  window.downloadCourseJson = function () {
-    var sel = document.getElementById('share-scope-select');
-    var scope = sel ? sel.value : 'all';
-    var obj = typeof window.buildExportCourseObject === 'function'
-      ? window.buildExportCourseObject(scope, false)
-      : getActiveOrFirstCourse(null);
-    if (!obj) return;
-    return window.triggerJsonDownload(obj, safeFilename(obj.name || 'course', 'course') + '.json');
-  };
-
-  function wireShareButtons() {
-    document.querySelectorAll('button').forEach(function (b) {
-      var oc = b.getAttribute('onclick') || '';
-      if (oc.indexOf('downloadCourseJson') === -1 && oc.indexOf('exportCourseJson') === -1) return;
-      if (b.dataset.clCleanWired === '1') return;
-      b.dataset.clCleanWired = '1';
-      b.textContent = '💾 Скачать .json';
-
-      if (b.parentElement && !b.parentElement.querySelector('[data-cl-clean-share="1"]')) {
-        var sBtn = document.createElement('button');
-        sBtn.type = 'button';
-        sBtn.className = 'btn btn-secondary btn-sm';
-        sBtn.dataset.clCleanShare = '1';
-        sBtn.textContent = '📤 Поделиться';
-        b.parentElement.insertBefore(sBtn, b.nextSibling);
+  /* ---------- 5. ПОДЕЛИТЬСЯ ---------- */
+  async function shareFile(file) {
+    try {
+      if (isNative()) {
+        var fs = plugin('Filesystem');
+        var share = plugin('Share');
+        if (!fs || !share) { toast('❌ Плагины Filesystem/Share не найдены'); return false; }
+        var res = await fs.writeFile({
+          path: file.name,
+          data: file.content,
+          directory: 'CACHE',
+          encoding: 'utf8'
+        });
+        await share.share({ title: file.name, url: res.uri, dialogTitle: file.name });
+        return true;
       }
-    });
+      var f = new File([file.content], file.name, { type: file.mime });
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [f] })) {
+        await navigator.share({ files: [f], title: file.name });
+        return true;
+      }
+      return downloadFile(file);
+    } catch (e) {
+      if (!isCancel(e)) toast('❌ Не удалось поделиться: ' + (e.message || e));
+      return false;
+    }
   }
 
-  setInterval(wireShareButtons, 500);
+  var busy = false;
+  async function run(action, file) {
+    if (!file || busy) return false;
+    busy = true;
+    try {
+      return await (action === 'share' ? shareFile(file) : downloadFile(file));
+    } finally {
+      busy = false;
+    }
+  }
+
+  /* ---------- 6. Перехват штатных функций экспорта ---------- */
+  window.triggerFileDownload = function (text, mimeType, ext, desc, filename) {
+    return run('download', {
+      name: safeFilename(filename || 'file' + (ext || '.json')),
+      content: String(text || ''),
+      mime: mimeType || JSON_MIME
+    });
+  };
+  window.triggerJsonDownload = function (obj, filename) {
+    return run('download', {
+      name: safeFilename(filename), content: serializeAny(obj), mime: JSON_MIME
+    });
+  };
+  window.downloadBlobCrossPlatform = async function (arg1, arg2, arg3) {
+    if (arg1 instanceof Blob) {
+      return run('download', {
+        name: safeFilename(arg2), content: await arg1.text(), mime: arg3 || arg1.type || JSON_MIME
+      });
+    }
+    return run('download', {
+      name: safeFilename(arg1),
+      content: typeof arg2 === 'string' ? arg2 : serializeAny(arg2),
+      mime: arg3 || JSON_MIME
+    });
+  };
+  window.downloadCourseJson = window.exportCourseJson = function (id) {
+    return run('download', buildCourseFile(typeof id === 'string' && /^c_/.test(id) ? id : null));
+  };
+  window.exportAllCoursesBackup = function () {
+    return run('download', buildBackupFile());
+  };
+
+  /* ---------- 7. Кнопки ---------- */
+  function wireButtons() {
+    document.querySelectorAll('button').forEach(function (b) {
+      var oc = b.getAttribute('onclick') || '';
+      if (!/downloadCourseJson|exportCourseJson/.test(oc) || b.dataset.clAction) return;
+      b.dataset.clAction = 'download';
+      b.textContent = '💾 Скачать .json';
+
+      var next = b.nextElementSibling;
+      if (next && next.dataset.clAction === 'share') return;
+      var s = document.createElement('button');
+      s.type = 'button';
+      s.className = b.className || 'btn btn-secondary btn-sm';
+      s.dataset.clAction = 'share';
+      s.textContent = '📤 Поделиться';
+      s.clSourceOnclick = oc;
+      b.parentElement.insertBefore(s, b.nextSibling);
+    });
+  }
+  wireButtons();
+  setInterval(wireButtons, 500);
 
   document.addEventListener('click', function (e) {
     var btn = e.target && e.target.closest ? e.target.closest('button, a, [role="button"]') : null;
     if (!btn) return;
 
-    var oc = btn.getAttribute('onclick') || '';
+    var oc = btn.clSourceOnclick || btn.getAttribute('onclick') || '';
     var txt = (btn.textContent || '').trim();
-    var isShareBtn = (btn.dataset && btn.dataset.clCleanShare === '1') || /поделиться|share/i.test(txt);
+    var action = btn.dataset.clAction;
+    var isBackup = oc.indexOf('exportAllCoursesBackup') !== -1;
 
-    if (oc.indexOf('exportAllCoursesBackup') !== -1) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      saveToDevice('ConLearn_Backup_v21.json', JSON.stringify({
-        backupType: 'conlearn_all',
-        version: 21,
-        exportedAt: new Date().toISOString(),
-        courses: Array.isArray(window.courses) ? window.courses : [],
-        folders: Array.isArray(window.folders) ? window.folders : []
-      }, null, 2), 'application/json');
-      return;
+    if (!action) {
+      var isExport = isBackup || /downloadCourseJson|exportCourseJson/.test(oc) ||
+        (/скачать\s*\.json|файл\s*\.json/i.test(txt) && !/импорт|загруз|import|load/i.test(txt));
+      if (!isExport) return; // остальные «Поделиться» работают как раньше
+      action = 'download';
     }
 
-    if (
-      isShareBtn ||
-      oc.indexOf('downloadCourseJson') !== -1 ||
-      oc.indexOf('exportCourseJson') !== -1 ||
-      (/скачать\s*\.json|файл\s*\.json/i.test(txt) && !/импорт|загруз|import|load/i.test(txt))
-    ) {
-      if (isShareBtn && oc && oc.indexOf('Share') === -1 && oc.indexOf('Course') === -1 && !(btn.dataset && btn.dataset.clCleanShare === '1')) {
-        return;
-      }
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      var m = oc.match(/['"](c_[^'"]+)['"]/);
-      var c = getActiveOrFirstCourse(m ? m[1] : null);
-      if (c) {
-        saveToDevice(safeFilename(c.name || 'course', 'course') + '.json', serializeCourse(c), 'application/json');
-      } else {
-        window.downloadCourseJson();
-      }
-    }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    var m = oc.match(/['"](c_[^'"]+)['"]/);
+    run(action, isBackup ? buildBackupFile() : buildCourseFile(m ? m[1] : null));
   }, true);
 })();
 </script>
