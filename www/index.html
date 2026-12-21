@@ -13214,6 +13214,159 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
     }
   }, true);
 })();
+    (function applyConLearnPatch17RealFix() {
+  'use strict';
+
+  function safeFilename(name, fallback) {
+    var clean = String(name || fallback || 'export.json')
+      .replace(/[\\/:*?"<>|\s]+/g, '_')
+      .replace(/_+/g, '_')
+      .replace(/^_|_$/g, '');
+    return clean || 'export.json';
+  }
+
+  function showManualCopyModal(filename, textStr) {
+    if (typeof window.openModal !== 'function') return;
+    var safeName = String(filename || 'export.json').replace(/[<>&"]/g, '');
+    var escaped = String(textStr || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    window.openModal(
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
+        '<h3 style="margin:0;">📤 ' + safeName + '</h3>' +
+        '<button type="button" class="btn btn-outline btn-sm" onclick="closeModal()">✕</button>' +
+      '</div>' +
+      '<textarea id="cl-p17-json-box" readonly style="width:100%;height:190px;font-size:11px;font-family:monospace;">' + escaped + '</textarea>' +
+      '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px;">' +
+        '<button type="button" class="btn btn-sm" id="cl-p17-copy-btn">📋 Скопировать JSON</button>' +
+      '</div>'
+    );
+    setTimeout(function () {
+      var btn = document.getElementById('cl-p17-copy-btn');
+      var box = document.getElementById('cl-p17-json-box');
+      if (btn && box) {
+        btn.onclick = function () {
+          box.focus();
+          box.select();
+          try { box.setSelectionRange(0, box.value.length); } catch (_) {}
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(box.value).then(function () {
+              btn.textContent = '✅ Скопировано!';
+            }).catch(function () {
+              try { document.execCommand('copy'); } catch (_) {}
+              btn.textContent = '✅ Скопировано!';
+            });
+          } else {
+            try { document.execCommand('copy'); } catch (_) {}
+            btn.textContent = '✅ Скопировано!';
+          }
+        };
+      }
+    }, 50);
+  }
+
+  async function saveAndShareText(textStr, filename, mimeType) {
+    var cleanName = safeFilename(filename, 'course.json');
+    var mime = mimeType || 'application/json;charset=utf-8';
+    var content = typeof textStr === 'string' ? textStr : JSON.stringify(textStr, null, 2);
+
+    try {
+      var cap = window.Capacitor;
+      var plugins = cap && cap.Plugins ? cap.Plugins : {};
+      var fs = plugins.Filesystem;
+      var share = plugins.Share;
+
+      if (fs && typeof fs.writeFile === 'function') {
+        var res = await fs.writeFile({
+          path: cleanName,
+          data: content,
+          directory: 'CACHE',
+          encoding: 'utf8'
+        });
+        if (res && res.uri && share && typeof share.share === 'function') {
+          await share.share({
+            title: cleanName,
+            url: res.uri,
+            dialogTitle: cleanName
+          });
+          return true;
+        }
+      }
+    } catch (capErr) {
+      if (capErr && /cancel|abort|dismiss/i.test(String(capErr.message || capErr))) {
+        return true;
+      }
+    }
+
+    try {
+      var blob = new Blob([content], { type: mime });
+      if (navigator.share) {
+        var fileObj = new File([blob], cleanName, { type: mime });
+        if (!navigator.canShare || navigator.canShare({ files: [fileObj] })) {
+          await navigator.share({ files: [fileObj], title: cleanName });
+          return true;
+        }
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return true;
+    }
+
+    try {
+      var url = URL.createObjectURL(new Blob([content], { type: mime }));
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = cleanName;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () {
+        try { document.body.removeChild(a); } catch (_) {}
+        try { URL.revokeObjectURL(url); } catch (_) {}
+      }, 1500);
+    } catch (_) {}
+
+    showManualCopyModal(cleanName, content);
+    return true;
+  }
+
+  window.triggerFileDownload = function (text, mimeType, ext, desc, filename) {
+    return saveAndShareText(String(text || ''), filename || ('file' + (ext || '.json')), mimeType || 'application/json');
+  };
+
+  window.triggerJsonDownload = function (obj, filename) {
+    var copy = obj;
+    if (obj && typeof obj === 'object' && obj.id && Array.isArray(obj.sections)) {
+      copy = JSON.parse(JSON.stringify(obj));
+      copy.originId = obj.originId || obj.id;
+    }
+    return saveAndShareText(JSON.stringify(copy, null, 2), filename || 'course.json', 'application/json;charset=utf-8');
+  };
+
+  window.downloadBlobCrossPlatform = function (arg1, arg2, arg3) {
+    if (arg1 instanceof Blob) {
+      var fname = safeFilename(arg2, 'course.json');
+      var reader = new FileReader();
+      reader.onload = function () {
+        saveAndShareText(String(reader.result || ''), fname, arg3 || arg1.type || 'application/json');
+      };
+      reader.readAsText(arg1, 'utf-8');
+      return Promise.resolve(true);
+    }
+    return saveAndShareText(arg2, arg1, arg3);
+  };
+
+  window.downloadCourseJson = function () {
+    var sel = document.getElementById('share-scope-select');
+    var scope = sel ? sel.value : 'all';
+    var obj = typeof window.buildExportCourseObject === 'function'
+      ? window.buildExportCourseObject(scope, false)
+      : (typeof window.getActiveCourse === 'function' ? window.getActiveCourse() : null);
+    if (!obj) return;
+    var safe = safeFilename(obj.name || 'course', 'course');
+    return window.triggerJsonDownload(obj, safe + '_v21.json');
+  };
+})();
 </script>
 </body>
 </html>
