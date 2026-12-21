@@ -13058,6 +13058,162 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
     return window.downloadBlobCrossPlatform('ConLearn_Backup_v21.json', JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
   };
 })();
+    (function applyConLearnPatch16ButtonHook() {
+  'use strict';
+
+  function getActiveCourseObj() {
+    const list = Array.isArray(window.courses) ? window.courses : [];
+    return list.find(c => c.id === window.activeCourseId) || list[0] || null;
+  }
+
+  function buildJsonBlob(obj) {
+    return new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json;charset=utf-8' });
+  }
+
+  function showManualCopyModal(filename, jsonStr) {
+    if (typeof window.openModal === 'function') {
+      const safeName = String(filename || 'course.json').replace(/[<>&"]/g, '');
+      const escaped = String(jsonStr || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      window.openModal(
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
+          '<h3 style="margin:0;">📤 ' + safeName + '</h3>' +
+          '<button type="button" class="btn btn-outline btn-sm" onclick="closeModal()">✕</button>' +
+        '</div>' +
+        '<textarea id="cl-p16-json-box" readonly style="width:100%;height:180px;font-size:11px;font-family:monospace;">' + escaped + '</textarea>' +
+        '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px;">' +
+          '<button type="button" class="btn btn-sm" id="cl-p16-copy-btn">📋 Скопировать JSON</button>' +
+        '</div>'
+      );
+      setTimeout(() => {
+        const btn = document.getElementById('cl-p16-copy-btn');
+        const box = document.getElementById('cl-p16-json-box');
+        if (btn && box) {
+          btn.onclick = async () => {
+            box.select();
+            try {
+              if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(box.value);
+              } else {
+                document.execCommand('copy');
+              }
+              btn.textContent = '✅ Скопировано!';
+            } catch (_) {
+              document.execCommand('copy');
+              btn.textContent = '✅ Скопировано!';
+            }
+          };
+        }
+      }, 40);
+    }
+  }
+
+  async function universalExport(filename, dataObj) {
+    const jsonStr = typeof dataObj === 'string' ? dataObj : JSON.stringify(dataObj, null, 2);
+    const cleanName = String(filename || 'course.json').replace(/[\\/:*?"<>|\s]+/g, '_');
+
+    try {
+      const cap = window.Capacitor;
+      const plugins = cap && cap.Plugins ? cap.Plugins : {};
+      const fs = plugins.Filesystem;
+      const share = plugins.Share;
+
+      if (fs && typeof fs.writeFile === 'function') {
+        const res = await fs.writeFile({
+          path: cleanName,
+          data: jsonStr,
+          directory: 'CACHE',
+          encoding: 'utf8'
+        });
+        if (res && res.uri && share && typeof share.share === 'function') {
+          await share.share({
+            title: cleanName,
+            url: res.uri,
+            dialogTitle: cleanName
+          });
+          return true;
+        }
+      }
+    } catch (_) {}
+
+    try {
+      const blob = buildJsonBlob(typeof dataObj === 'string' ? JSON.parse(dataObj) : dataObj);
+      if (navigator.share) {
+        const file = new File([blob], cleanName, { type: 'application/json' });
+        if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: cleanName });
+          return true;
+        }
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return true;
+    }
+
+    try {
+      const url = URL.createObjectURL(new Blob([jsonStr], { type: 'application/json;charset=utf-8' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = cleanName;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        try { document.body.removeChild(a); } catch (_) {}
+        try { URL.revokeObjectURL(url); } catch (_) {}
+      }, 1500);
+    } catch (_) {}
+
+    showManualCopyModal(cleanName, jsonStr);
+    return true;
+  }
+
+  window.downloadBlobCrossPlatform = universalExport;
+  window.downloadJsonFile = universalExport;
+
+  window.exportCourseJson = function (courseId) {
+    const list = Array.isArray(window.courses) ? window.courses : [];
+    const c = list.find(x => x.id === courseId) || getActiveCourseObj();
+    if (!c) return;
+    const copy = JSON.parse(JSON.stringify(c));
+    copy.originId = c.originId || c.id;
+    return universalExport((c.name || 'course') + '.json', copy);
+  };
+
+  window.exportAllCoursesBackup = function () {
+    return universalExport('ConLearn_Backup_v21.json', {
+      backupType: 'conlearn_all',
+      version: 21,
+      exportedAt: new Date().toISOString(),
+      courses: Array.isArray(window.courses) ? window.courses : [],
+      folders: Array.isArray(window.folders) ? window.folders : []
+    });
+  };
+
+  document.addEventListener('click', function (e) {
+    const btn = e.target && e.target.closest ? e.target.closest('button, a, [role="button"]') : null;
+    if (!btn) return;
+    const txt = (btn.textContent || '').trim();
+    const onclickAttr = btn.getAttribute('onclick') || '';
+
+    if (onclickAttr.includes('exportAllCoursesBackup') || /бэкап|резервн|backup all/i.test(txt)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      window.exportAllCoursesBackup();
+      return;
+    }
+
+    if (
+      onclickAttr.includes('exportCourseJson') ||
+      onclickAttr.includes('exportCurrentCourse') ||
+      onclickAttr.includes('shareCourseJson') ||
+      (/(экспорт|поделиться|сохранить|export|share)/i.test(txt) && /json/i.test(txt))
+    ) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const match = onclickAttr.match(/['"](c_[^'"]+|[^'"]+)['"]/);
+      const cid = match ? match[1] : null;
+      window.exportCourseJson(cid);
+    }
+  }, true);
+})();
 </script>
 </body>
 </html>
