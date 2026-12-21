@@ -13868,6 +13868,270 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
     }
   }, true);
 })();
+    (function applyConLearnPatch20CleanDownloadAndShare() {
+  'use strict';
+
+  function relaxFileInputs() {
+    var inputs = document.querySelectorAll('input[type="file"]');
+    for (var i = 0; i < inputs.length; i++) {
+      var inp = inputs[i];
+      var acc = (inp.getAttribute('accept') || '').toLowerCase();
+      if (acc.indexOf('json') !== -1 || acc.indexOf('txt') !== -1 || acc.indexOf('text') !== -1) {
+        inp.setAttribute('accept', '*/*');
+      }
+    }
+  }
+
+  relaxFileInputs();
+  document.addEventListener('click', function () {
+    relaxFileInputs();
+  }, true);
+
+  function safeFilename(name, fallback) {
+    var clean = String(name || fallback || 'course.json')
+      .replace(/[\\/:*?"<>|\s]+/g, '_')
+      .replace(/_+/g, '_')
+      .replace(/^_|_$/g, '');
+    return clean || 'course.json';
+  }
+
+  function utf8ToBase64(str) {
+    var bytes = new TextEncoder().encode(String(str || ''));
+    var bin = '';
+    for (var i = 0; i < bytes.length; i++) {
+      bin += String.fromCharCode(bytes[i]);
+    }
+    return btoa(bin);
+  }
+
+  async function shareRealFile(cleanName, content, mimeType) {
+    var mime = mimeType || 'application/json';
+    try {
+      var cap = window.Capacitor;
+      var plugins = cap && cap.Plugins ? cap.Plugins : {};
+      var fs = plugins.Filesystem;
+      var share = plugins.Share;
+      if (fs && typeof fs.writeFile === 'function' && share && typeof share.share === 'function') {
+        var res = await fs.writeFile({
+          path: cleanName,
+          data: content,
+          directory: 'CACHE',
+          encoding: 'utf8'
+        });
+        if (res && res.uri) {
+          await share.share({
+            title: cleanName,
+            url: res.uri,
+            dialogTitle: cleanName
+          });
+          return true;
+        }
+      }
+    } catch (e) {
+      if (e && /cancel|abort|dismiss/i.test(String(e.message || e))) return true;
+    }
+
+    try {
+      if (navigator.share) {
+        var fileObj = new File([new Blob([content], { type: mime })], cleanName, { type: mime });
+        if (!navigator.canShare || navigator.canShare({ files: [fileObj] })) {
+          await navigator.share({ files: [fileObj], title: cleanName });
+          return true;
+        }
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return true;
+    }
+
+    return false;
+  }
+
+  async function downloadRealFile(cleanName, content, mimeType) {
+    var mime = mimeType || 'application/json';
+
+    if (typeof window.showSaveFilePicker === 'function') {
+      try {
+        var ext = cleanName.indexOf('.') !== -1 ? cleanName.slice(cleanName.lastIndexOf('.')) : '.json';
+        var acceptObj = {};
+        acceptObj[mime] = [ext];
+        var handle = await window.showSaveFilePicker({
+          suggestedName: cleanName,
+          types: [{ description: 'File', accept: acceptObj }]
+        });
+        var writable = await handle.createWritable();
+        await writable.write(content);
+        await writable.close();
+        return true;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return true;
+      }
+    }
+
+    var isAndroidWebView = /Android/i.test(navigator.userAgent || '') && Boolean(window.Capacitor);
+
+    if (isAndroidWebView) {
+      try {
+        var b64 = utf8ToBase64(content);
+        var dataUrl = 'data:' + mime + ';base64,' + b64;
+        var aData = document.createElement('a');
+        aData.href = dataUrl;
+        aData.download = cleanName;
+        aData.style.display = 'none';
+        document.body.appendChild(aData);
+        aData.click();
+        setTimeout(function () {
+          try { document.body.removeChild(aData); } catch (_) {}
+        }, 1200);
+      } catch (_) {}
+
+      return await shareRealFile(cleanName, content, mime);
+    }
+
+    try {
+      var blobUrl = URL.createObjectURL(new Blob([content], { type: mime + ';charset=utf-8' }));
+      var a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = cleanName;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () {
+        try { document.body.removeChild(a); } catch (_) {}
+        try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+      }, 1500);
+      return true;
+    } catch (_) {}
+
+    return await shareRealFile(cleanName, content, mime);
+  }
+
+  function getTargetCourse(btn) {
+    var list = Array.isArray(window.courses) ? window.courses : [];
+    if (btn) {
+      var onclickAttr = btn.getAttribute('onclick') || '';
+      var m = onclickAttr.match(/['"](c_[^'"]+)['"]/);
+      if (m && m[1]) {
+        var found = list.find(function (c) { return c.id === m[1]; });
+        if (found) return found;
+      }
+    }
+    return list.find(function (c) { return c.id === window.activeCourseId; }) || list[0] || null;
+  }
+
+  function buildCleanCourseJson(courseObj) {
+    var copy = JSON.parse(JSON.stringify(courseObj));
+    copy.originId = courseObj.originId || courseObj.id;
+    return JSON.stringify(copy, null, 2);
+  }
+
+  window.triggerFileDownload = function (text, mimeType, ext, desc, filename) {
+    var cleanName = safeFilename(filename || ('file' + (ext || '.json')), 'file.json');
+    return downloadRealFile(cleanName, String(text || ''), mimeType || 'application/json');
+  };
+
+  window.triggerJsonDownload = function (obj, filename) {
+    var cleanName = safeFilename(filename || 'course.json', 'course.json');
+    var copy = obj;
+    if (obj && typeof obj === 'object' && obj.id && Array.isArray(obj.sections)) {
+      copy = JSON.parse(JSON.stringify(obj));
+      copy.originId = obj.originId || obj.id;
+    }
+    return downloadRealFile(cleanName, JSON.stringify(copy, null, 2), 'application/json');
+  };
+
+  window.downloadBlobCrossPlatform = function (arg1, arg2, arg3) {
+    if (arg1 instanceof Blob) {
+      var fname = safeFilename(arg2, 'course.json');
+      var reader = new FileReader();
+      reader.onload = function () {
+        downloadRealFile(fname, String(reader.result || ''), arg3 || arg1.type || 'application/json');
+      };
+      reader.readAsText(arg1, 'utf-8');
+      return Promise.resolve(true);
+    }
+    return downloadRealFile(safeFilename(arg1, 'course.json'), typeof arg2 === 'string' ? arg2 : JSON.stringify(arg2, null, 2), arg3 || 'application/json');
+  };
+
+  window.downloadCourseJson = function () {
+    var sel = document.getElementById('share-scope-select');
+    var scope = sel ? sel.value : 'all';
+    var obj = typeof window.buildExportCourseObject === 'function'
+      ? window.buildExportCourseObject(scope, false)
+      : getTargetCourse(null);
+    if (!obj) return;
+    return window.triggerJsonDownload(obj, safeFilename(obj.name || 'course', 'course') + '.json');
+  };
+
+  function normalizeExportButtons() {
+    var btns = document.querySelectorAll('button');
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i];
+      var oc = b.getAttribute('onclick') || '';
+      if (oc.indexOf('downloadCourseJson') !== -1 || oc.indexOf('exportCourseJson') !== -1) {
+        if (b.dataset.p20Wired) continue;
+        b.dataset.p20Wired = '1';
+        b.textContent = '💾 Скачать .json';
+
+        var shareSibling = b.parentElement ? b.parentElement.querySelector('[data-p20-share="1"]') : null;
+        if (!shareSibling && b.parentElement) {
+          var sBtn = document.createElement('button');
+          sBtn.type = 'button';
+          sBtn.className = 'btn btn-secondary btn-sm';
+          sBtn.dataset.p20Share = '1';
+          sBtn.textContent = '📤 Поделиться';
+          sBtn.onclick = function (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            var c = getTargetCourse(b);
+            if (!c) return;
+            shareRealFile(safeFilename(c.name || 'course', 'course') + '.json', buildCleanCourseJson(c), 'application/json');
+          };
+          b.parentElement.insertBefore(sBtn, b.nextSibling);
+        }
+      }
+    }
+  }
+
+  setInterval(normalizeExportButtons, 500);
+
+  document.addEventListener('click', function (e) {
+    var btn = e.target && e.target.closest ? e.target.closest('button, a, [role="button"]') : null;
+    if (!btn) return;
+    if (btn.dataset && btn.dataset.p20Share === '1') return;
+
+    var onclickAttr = btn.getAttribute('onclick') || '';
+    var txt = (btn.textContent || '').trim();
+
+    if (onclickAttr.indexOf('exportAllCoursesBackup') !== -1) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      downloadRealFile('ConLearn_Backup_v21.json', JSON.stringify({
+        backupType: 'conlearn_all',
+        version: 21,
+        exportedAt: new Date().toISOString(),
+        courses: Array.isArray(window.courses) ? window.courses : [],
+        folders: Array.isArray(window.folders) ? window.folders : []
+      }, null, 2), 'application/json');
+      return;
+    }
+
+    if (
+      onclickAttr.indexOf('downloadCourseJson') !== -1 ||
+      onclickAttr.indexOf('exportCourseJson') !== -1 ||
+      onclickAttr.indexOf('currentCourse') !== -1 ||
+      (/скачать\s*\.json|файл\s*\.json/i.test(txt) && !/импорт|загруз|import|load/i.test(txt))
+    ) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      var courseObj = getTargetCourse(btn);
+      if (courseObj) {
+        downloadRealFile(safeFilename(courseObj.name || 'course', 'course') + '.json', buildCleanCourseJson(courseObj), 'application/json');
+      } else {
+        window.downloadCourseJson();
+      }
+    }
+  }, true);
+})();
 </script>
 </body>
 </html>
