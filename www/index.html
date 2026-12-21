@@ -12921,7 +12921,193 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
     restoreFullStateOnBoot();
   }
 })();
-    (function applyConLearnCleanExportAndImportV3() {
+    (function defineConLearnI18n() {
+  'use strict';
+  var TEXT = {
+ "ru": {
+  "download": "Скачать .json",
+  "share": "Поделиться",
+  "saved": "Сохранено",
+  "storage": "Внутренняя память",
+  "saveFail": "Не удалось сохранить",
+  "useShare": "Используйте «Поделиться».",
+  "noPlugin": "Плагин не найден",
+  "shareFail": "Не удалось поделиться",
+  "browser": "Скачивание в папку загрузок",
+  "other": "Другой файл…",
+  "cancel": "Отмена",
+  "noFiles": "Сохранённых файлов не найдено.",
+  "openFail": "Не удалось открыть файл"
+ },
+ "en": {
+  "download": "Download .json",
+  "share": "Share",
+  "saved": "Saved",
+  "storage": "Internal storage",
+  "saveFail": "Could not save",
+  "useShare": "Use “Share” instead.",
+  "noPlugin": "Plugin not found",
+  "shareFail": "Could not share",
+  "browser": "Saving to Downloads",
+  "other": "Another file…",
+  "cancel": "Cancel",
+  "noFiles": "No saved files found.",
+  "openFail": "Could not open the file"
+ },
+ "es": {
+  "download": "Descargar .json",
+  "share": "Compartir",
+  "saved": "Guardado",
+  "storage": "Almacenamiento interno",
+  "saveFail": "No se pudo guardar",
+  "useShare": "Usa «Compartir».",
+  "noPlugin": "Plugin no encontrado",
+  "shareFail": "No se pudo compartir",
+  "browser": "Descargando en Descargas",
+  "other": "Otro archivo…",
+  "cancel": "Cancelar",
+  "noFiles": "No hay archivos guardados.",
+  "openFail": "No se pudo abrir el archivo"
+ },
+ "de": {
+  "download": ".json herunterladen",
+  "share": "Teilen",
+  "saved": "Gespeichert",
+  "storage": "Interner Speicher",
+  "saveFail": "Speichern fehlgeschlagen",
+  "useShare": "Nutze „Teilen“.",
+  "noPlugin": "Plugin nicht gefunden",
+  "shareFail": "Teilen fehlgeschlagen",
+  "browser": "Wird in Downloads gespeichert",
+  "other": "Andere Datei…",
+  "cancel": "Abbrechen",
+  "noFiles": "Keine gespeicherten Dateien gefunden.",
+  "openFail": "Datei konnte nicht geöffnet werden"
+ },
+ "uk": {
+  "download": "Завантажити .json",
+  "share": "Поділитися",
+  "saved": "Збережено",
+  "storage": "Внутрішня пам’ять",
+  "saveFail": "Не вдалося зберегти",
+  "useShare": "Скористайтеся «Поділитися».",
+  "noPlugin": "Плагін не знайдено",
+  "shareFail": "Не вдалося поділитися",
+  "browser": "Завантаження в папку завантажень",
+  "other": "Інший файл…",
+  "cancel": "Скасувати",
+  "noFiles": "Збережених файлів не знайдено.",
+  "openFail": "Не вдалося відкрити файл"
+ },
+ "pl": {
+  "download": "Pobierz .json",
+  "share": "Udostępnij",
+  "saved": "Zapisano",
+  "storage": "Pamięć wewnętrzna",
+  "saveFail": "Nie udało się zapisać",
+  "useShare": "Użyj „Udostępnij”.",
+  "noPlugin": "Nie znaleziono wtyczki",
+  "shareFail": "Nie udało się udostępnić",
+  "browser": "Pobieranie do folderu Pobrane",
+  "other": "Inny plik…",
+  "cancel": "Anuluj",
+  "noFiles": "Brak zapisanych plików.",
+  "openFail": "Nie udało się otworzyć pliku"
+ },
+ "fr": {
+  "download": "Télécharger .json",
+  "share": "Partager",
+  "saved": "Enregistré",
+  "storage": "Stockage interne",
+  "saveFail": "Échec de l’enregistrement",
+  "useShare": "Utilisez « Partager ».",
+  "noPlugin": "Plugin introuvable",
+  "shareFail": "Échec du partage",
+  "browser": "Téléchargement dans Téléchargements",
+  "other": "Autre fichier…",
+  "cancel": "Annuler",
+  "noFiles": "Aucun fichier enregistré.",
+  "openFail": "Impossible d’ouvrir le fichier"
+ },
+ "it": {
+  "download": "Scarica .json",
+  "share": "Condividi",
+  "saved": "Salvato",
+  "storage": "Memoria interna",
+  "saveFail": "Salvataggio non riuscito",
+  "useShare": "Usa «Condividi».",
+  "noPlugin": "Plugin non trovato",
+  "shareFail": "Condivisione non riuscita",
+  "browser": "Download nella cartella Download",
+  "other": "Altro file…",
+  "cancel": "Annulla",
+  "noFiles": "Nessun file salvato.",
+  "openFail": "Impossibile aprire il file"
+ },
+ "zh": {
+  "download": "下载 .json",
+  "share": "分享",
+  "saved": "已保存",
+  "storage": "内部存储",
+  "saveFail": "保存失败",
+  "useShare": "请使用“分享”。",
+  "noPlugin": "未找到插件",
+  "shareFail": "分享失败",
+  "browser": "正在下载到“下载”文件夹",
+  "other": "其他文件…",
+  "cancel": "取消",
+  "noFiles": "未找到已保存的文件。",
+  "openFail": "无法打开文件"
+ },
+ "tr": {
+  "download": ".json indir",
+  "share": "Paylaş",
+  "saved": "Kaydedildi",
+  "storage": "Dahili depolama",
+  "saveFail": "Kaydedilemedi",
+  "useShare": "“Paylaş”ı kullanın.",
+  "noPlugin": "Eklenti bulunamadı",
+  "shareFail": "Paylaşılamadı",
+  "browser": "İndirilenler klasörüne indiriliyor",
+  "other": "Başka dosya…",
+  "cancel": "İptal",
+  "noFiles": "Kayıtlı dosya bulunamadı.",
+  "openFail": "Dosya açılamadı"
+ }
+};
+  var NAMES = { 'Русский':'ru', 'English':'en', 'Español':'es', 'Deutsch':'de', 'Українська':'uk',
+    'Polski':'pl', 'Français':'fr', 'Italiano':'it', '中文':'zh', 'Türkçe':'tr' };
+  var FLAGS = { '🇷🇺':'ru', '🇬🇧':'en', '🇪🇸':'es', '🇩🇪':'de', '🇺🇦':'uk',
+    '🇵🇱':'pl', '🇫🇷':'fr', '🇮🇹':'it', '🇨🇳':'zh', '🇹🇷':'tr' };
+
+  // язык берётся из вашего списка выбора языка
+  function lang() {
+    var selects = document.querySelectorAll('select');
+    for (var i = 0; i < selects.length; i++) {
+      var s = selects[i];
+      var all = Array.prototype.map.call(s.options, function (o) { return o.textContent; }).join(' ');
+      if (!/Türkçe|🇹🇷/.test(all) || s.selectedIndex < 0) continue;
+      var cur = s.options[s.selectedIndex].textContent;
+      for (var n in NAMES) if (cur.indexOf(n) !== -1) return NAMES[n];
+      for (var f in FLAGS) if (cur.indexOf(f) !== -1) return FLAGS[f];
+      if (TEXT[s.value]) return s.value;
+    }
+    var h = (document.documentElement.lang || '').slice(0, 2).toLowerCase();
+    return TEXT[h] ? h : 'ru';
+  }
+  window.clT = function (key) { return TEXT[lang()][key]; };
+
+  function relabel() {
+    document.querySelectorAll('[data-cl-action]').forEach(function (b) {
+      var share = b.dataset.clAction === 'share';
+      var label = (share ? '📤 ' : '💾 ') + window.clT(share ? 'share' : 'download');
+      if (b.textContent !== label) b.textContent = label;
+    });
+  }
+  setInterval(relabel, 500);
+})();
+
+(function applyConLearnCleanExportAndImportV3() {
   'use strict';
 
   var JSON_MIME = 'application/json';
@@ -13062,7 +13248,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
   async function downloadFile(file) {
     if (isNative()) {
       var fs = plugin('Filesystem');
-      if (!fs) { toast('❌ Плагин Filesystem не найден'); return false; }
+      if (!fs) { toast('❌ ' + window.clT('noPlugin') + ': Filesystem'); return false; }
       var name = stampName(file.name);
       var targets = [
         { directory: 'EXTERNAL_STORAGE', folder: 'Download/ConLearn', shown: 'Download/ConLearn' },
@@ -13079,15 +13265,15 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
             encoding: 'utf8',
             recursive: true
           });
-          toast('✅ Сохранено:\nВнутренняя память/' + t.shown + '/' + name);
+          toast('✅ ' + window.clT('saved') + ':\n' + window.clT('storage') + '/' + t.shown + '/' + name);
           return true;
         } catch (e) {
           lastError = e;
           console.warn('ConLearn save failed:', t.shown, e);
         }
       }
-      toast('❌ Не удалось сохранить: ' + ((lastError && lastError.message) || lastError) +
-        '\nИспользуйте «📤 Поделиться».');
+      toast('❌ ' + window.clT('saveFail') + ': ' + ((lastError && lastError.message) || lastError) +
+        '\n' + window.clT('useShare'));
       return false;
     }
 
@@ -13103,14 +13289,14 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
         await writable.write(file.content);
         await writable.close();
         // браузер не сообщает полный путь, только имя
-        toast('✅ Файл сохранён: ' + handle.name);
+        toast('✅ ' + window.clT('saved') + ': ' + handle.name);
         return true;
       } catch (e) {
         if (e && e.name === 'AbortError') return false;
       }
     }
     anchorDownload(file);
-    toast('⬇️ Скачивание в папку загрузок браузера: ' + file.name);
+    toast('⬇️ ' + window.clT('browser') + ': ' + file.name);
     return true;
   }
 
@@ -13120,7 +13306,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
       if (isNative()) {
         var fs = plugin('Filesystem');
         var share = plugin('Share');
-        if (!fs || !share) { toast('❌ Плагины Filesystem/Share не найдены'); return false; }
+        if (!fs || !share) { toast('❌ ' + window.clT('noPlugin') + ': Filesystem/Share'); return false; }
         var res = await fs.writeFile({
           path: file.name,
           data: file.content,
@@ -13137,7 +13323,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
       }
       return downloadFile(file);
     } catch (e) {
-      if (!isCancel(e)) toast('❌ Не удалось поделиться: ' + (e.message || e));
+      if (!isCancel(e)) toast('❌ ' + window.clT('shareFail') + ': ' + (e.message || e));
       return false;
     }
   }
@@ -13191,7 +13377,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
       var oc = b.getAttribute('onclick') || '';
       if (!/downloadCourseJson|exportCourseJson/.test(oc) || b.dataset.clAction) return;
       b.dataset.clAction = 'download';
-      b.textContent = '💾 Скачать .json';
+      b.textContent = '💾 ' + window.clT('download');
 
       var next = b.nextElementSibling;
       if (next && next.dataset.clAction === 'share') return;
@@ -13199,7 +13385,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
       s.type = 'button';
       s.className = b.className || 'btn btn-secondary btn-sm';
       s.dataset.clAction = 'share';
-      s.textContent = '📤 Поделиться';
+      s.textContent = '📤 ' + window.clT('share');
       s.clSourceOnclick = oc;
       b.parentElement.insertBefore(s, b.nextSibling);
     });
@@ -13229,7 +13415,8 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
     run(action, isBackup ? buildBackupFile() : buildCourseFile(m ? m[1] : null));
   }, true);
 })();
-    (function applyConLearnImportList() {
+
+(function applyConLearnImportList() {
   'use strict';
   var FOLDERS = [
     { directory: 'EXTERNAL_STORAGE', path: 'Download/ConLearn' },
@@ -13292,13 +13479,13 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
     document.body.appendChild(overlay);
     function close() { overlay.remove(); }
 
-    box.appendChild(makeButton('📂 Другой файл…', function () { close(); openSystemPicker(input); }));
-    box.appendChild(makeButton('✖ Отмена', close));
+    box.appendChild(makeButton('📂 ' + window.clT('other'), function () { close(); openSystemPicker(input); }));
+    box.appendChild(makeButton('✖ ' + window.clT('cancel'), close));
 
     var files = await listFiles();
     if (!files.length) {
       var empty = document.createElement('p');
-      empty.textContent = 'Сохранённых файлов ConLearn не найдено.';
+      empty.textContent = window.clT('noFiles');
       box.appendChild(empty);
     }
     files.forEach(function (file) {
@@ -13313,7 +13500,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
           input.dispatchEvent(new Event('change', { bubbles: true }));
         } catch (e) {
           close();
-          alert('Не удалось открыть файл: ' + (e.message || e));
+          alert(window.clT('openFail') + ': ' + (e.message || e));
         }
       }));
     });
@@ -13333,7 +13520,6 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
     return nativeClick.apply(this, arguments);
   };
 })();
-
 </script>
 </body>
 </html>
