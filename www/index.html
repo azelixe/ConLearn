@@ -12921,7 +12921,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
     restoreFullStateOnBoot();
   }
 })();
-(function applyConLearnCleanExportAndImport() {
+    (function applyConLearnCleanExportAndImportV2() {
   'use strict';
 
   function relaxFileInputs() {
@@ -13102,14 +13102,6 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
         sBtn.className = 'btn btn-secondary btn-sm';
         sBtn.dataset.clCleanShare = '1';
         sBtn.textContent = '📤 Поделиться';
-        sBtn.addEventListener('click', function (ev) {
-          ev.preventDefault();
-          ev.stopPropagation();
-          var m = oc.match(/['"](c_[^'"]+)['"]/);
-          var c = getActiveOrFirstCourse(m ? m[1] : null);
-          if (!c) return;
-          saveToDevice(safeFilename(c.name || 'course', 'course') + '.json', serializeCourse(c), 'application/json');
-        });
         b.parentElement.insertBefore(sBtn, b.nextSibling);
       }
     });
@@ -13119,10 +13111,11 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
 
   document.addEventListener('click', function (e) {
     var btn = e.target && e.target.closest ? e.target.closest('button, a, [role="button"]') : null;
-    if (!btn || (btn.dataset && btn.dataset.clCleanShare === '1')) return;
+    if (!btn) return;
 
     var oc = btn.getAttribute('onclick') || '';
     var txt = (btn.textContent || '').trim();
+    var isShareBtn = (btn.dataset && btn.dataset.clCleanShare === '1') || /поделиться|share/i.test(txt);
 
     if (oc.indexOf('exportAllCoursesBackup') !== -1) {
       e.preventDefault();
@@ -13138,10 +13131,14 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
     }
 
     if (
+      isShareBtn ||
       oc.indexOf('downloadCourseJson') !== -1 ||
       oc.indexOf('exportCourseJson') !== -1 ||
       (/скачать\s*\.json|файл\s*\.json/i.test(txt) && !/импорт|загруз|import|load/i.test(txt))
     ) {
+      if (isShareBtn && oc && oc.indexOf('Share') === -1 && oc.indexOf('Course') === -1 && !(btn.dataset && btn.dataset.clCleanShare === '1')) {
+        return;
+      }
       e.preventDefault();
       e.stopImmediatePropagation();
       var m = oc.match(/['"](c_[^'"]+)['"]/);
