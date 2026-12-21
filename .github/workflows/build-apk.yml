@@ -40,6 +40,10 @@ jobs:
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           sed -i 's/<application/<uses-permission android:name="android.permission.RECORD_AUDIO" \/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" \/>\n    <application/' "$MANIFEST"
+          for P in READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do
+            grep -q "$P" "$MANIFEST" || sed -i "s#</manifest>#    <uses-permission android:name=\"android.permission.$P\" android:maxSdkVersion=\"29\" />\n</manifest>#" "$MANIFEST"
+          done
+          grep -q requestLegacyExternalStorage "$MANIFEST" || sed -i 's#<application#<application android:requestLegacyExternalStorage="true"#' "$MANIFEST"
 
       - name: Build Debug APK
         run: |
