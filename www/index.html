@@ -13229,6 +13229,111 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
     run(action, isBackup ? buildBackupFile() : buildCourseFile(m ? m[1] : null));
   }, true);
 })();
+    (function applyConLearnImportList() {
+  'use strict';
+  var FOLDERS = [
+    { directory: 'EXTERNAL_STORAGE', path: 'Download/ConLearn' },
+    { directory: 'DOCUMENTS', path: 'ConLearn' }
+  ];
+  var bypass = false;
+  var nativeClick = HTMLInputElement.prototype.click;
+
+  function getFs() {
+    var cap = window.Capacitor;
+    return cap && cap.isNativePlatform && cap.isNativePlatform() && cap.Plugins
+      ? cap.Plugins.Filesystem : null;
+  }
+  function isImportInput(el) {
+    if (!el || el.tagName !== 'INPUT' || el.type !== 'file') return false;
+    var acc = (el.getAttribute('accept') || '').toLowerCase();
+    return acc === '*/*' || /json|txt|text/.test(acc);
+  }
+  function openSystemPicker(input) {
+    bypass = true;
+    try { nativeClick.call(input); } finally { bypass = false; }
+  }
+
+  async function listFiles() {
+    var fs = getFs(), all = [];
+    for (var i = 0; i < FOLDERS.length; i++) {
+      var f = FOLDERS[i];
+      try {
+        var res = await fs.readdir({ path: f.path, directory: f.directory });
+        res.files.forEach(function (x) {
+          if (x.type === 'file' && /\.(json|txt)$/i.test(x.name)) {
+            all.push({ name: x.name, mtime: x.mtime || 0, directory: f.directory, path: f.path + '/' + x.name });
+          }
+        });
+      } catch (e) { console.warn('ConLearn readdir:', f.path, e); }
+    }
+    return all.sort(function (a, b) { return b.mtime - a.mtime; });
+  }
+
+  function makeButton(text, onClick) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = text;
+    b.style.cssText = 'display:block;width:100%;margin:6px 0;padding:12px;border:1px solid #888;' +
+      'border-radius:8px;background:#fff;color:#111;font-size:14px;text-align:left;word-break:break-all';
+    b.onclick = function (e) { e.stopPropagation(); onClick(); };
+    return b;
+  }
+
+  async function showList(input) {
+    if (document.getElementById('cl-import-list')) return;
+    var overlay = document.createElement('div');
+    overlay.id = 'cl-import-list';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.6);' +
+      'display:flex;align-items:center;justify-content:center;padding:16px';
+    var box = document.createElement('div');
+    box.style.cssText = 'background:#fff;color:#111;border-radius:12px;padding:14px;width:100%;' +
+      'max-width:420px;max-height:80vh;overflow:auto';
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+    function close() { overlay.remove(); }
+
+    box.appendChild(makeButton('📂 Другой файл…', function () { close(); openSystemPicker(input); }));
+    box.appendChild(makeButton('✖ Отмена', close));
+
+    var files = await listFiles();
+    if (!files.length) {
+      var empty = document.createElement('p');
+      empty.textContent = 'Сохранённых файлов ConLearn не найдено.';
+      box.appendChild(empty);
+    }
+    files.forEach(function (file) {
+      box.appendChild(makeButton('📄 ' + file.name, async function () {
+        try {
+          var res = await getFs().readFile({ path: file.path, directory: file.directory, encoding: 'utf8' });
+          var dt = new DataTransfer();
+          dt.items.add(new File([res.data], file.name, { type: 'application/json' }));
+          input.files = dt.files;
+          close();
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        } catch (e) {
+          close();
+          alert('Не удалось открыть файл: ' + (e.message || e));
+        }
+      }));
+    });
+  }
+
+  function shouldIntercept(el) { return !bypass && getFs() && isImportInput(el); }
+
+  document.addEventListener('click', function (e) {
+    if (!shouldIntercept(e.target)) return;
+    e.preventDefault();
+    showList(e.target);
+  }, true);
+
+  // input, не добавленный в DOM: его клик не доходит до document
+  HTMLInputElement.prototype.click = function () {
+    if (!this.isConnected && shouldIntercept(this)) { showList(this); return; }
+    return nativeClick.apply(this, arguments);
+  };
+})();
+
 </script>
 </body>
 </html>
