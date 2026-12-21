@@ -6,6 +6,7 @@ on:
       - 'www/index.html'
       - 'capacitor.config.json'
       - 'package.json'
+      - 'icon.png'
   workflow_dispatch:
 
 jobs:
@@ -30,6 +31,9 @@ jobs:
         run: |
           npm install
           npx cap add android
+          mkdir -p assets
+          cp icon.png assets/icon.png
+          npx @capacitor/assets generate --android --iconBackgroundColor '#1e1b4b' --iconBackgroundColorDark '#1e1b4b'
           npx cap sync android
 
       - name: Configure Android Permissions
