@@ -12794,6 +12794,133 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
       setInterval(upgradeToolbarsWithWheelAndCells, 600);
       upgradeToolbarsWithWheelAndCells();
     })();
+    (function applyConLearnPatch14IDBStorage() {
+  'use strict';
+
+  const IDB_NAME = 'conlearn_v21_media_db';
+  const IDB_VER = 1;
+  const STATE_KEY = 'conlearn_v21_full_state_record';
+  let cachedDb = null;
+
+  function openIDB() {
+    if (cachedDb) return Promise.resolve(cachedDb);
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) return reject(new Error('No IndexedDB'));
+      const req = indexedDB.open(IDB_NAME, IDB_VER);
+      req.onupgradeneeded = (e) => {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains('blobs')) db.createObjectStore('blobs', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('fonts')) db.createObjectStore('fonts', { keyPath: 'id' });
+      };
+      req.onsuccess = (e) => {
+        cachedDb = e.target.result;
+        resolve(cachedDb);
+      };
+      req.onerror = (e) => reject(e.target.error);
+    });
+  }
+
+  async function saveStateToIDB(payloadObj) {
+    try {
+      const db = await openIDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('blobs', 'readwrite');
+        tx.objectStore('blobs').put({
+          id: STATE_KEY,
+          payload: payloadObj,
+          updatedAt: Date.now()
+        });
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = (e) => reject(e.target.error);
+      });
+    } catch (e) {
+      return false;
+    }
+  }
+
+  async function loadStateFromIDB() {
+    try {
+      const db = await openIDB();
+      return new Promise((resolve) => {
+        const tx = db.transaction('blobs', 'readonly');
+        const req = tx.objectStore('blobs').get(STATE_KEY);
+        req.onsuccess = () => resolve(req.result ? req.result.payload : null);
+        req.onerror = () => resolve(null);
+      });
+    } catch (e) {
+      return null;
+    }
+  }
+
+  const origAlert = window.alert;
+  window.alert = function (msg) {
+    const s = String(msg || '');
+    if (/localStorage|не хватило места|quota|storage/i.test(s)) {
+      return;
+    }
+    return origAlert.apply(this, arguments);
+  };
+
+  const prevSaveAll = typeof window.saveAll === 'function' ? window.saveAll : null;
+
+  window.saveAll = function () {
+    const stateObj = {
+      version: 21,
+      courses: Array.isArray(window.courses) ? window.courses : [],
+      folders: Array.isArray(window.folders) ? window.folders : [],
+      activeCourseId: window.activeCourseId || null,
+      activeFolderTab: window.activeFolderTab || 'all',
+      savedAt: Date.now()
+    };
+
+    saveStateToIDB(stateObj);
+
+    try {
+      const jsonStr = JSON.stringify(stateObj);
+      if (jsonStr.length < 3800000) {
+        localStorage.setItem('conlearn_v21_full_data', jsonStr);
+      } else {
+        const liteObj = Object.assign({}, stateObj, {
+          courses: stateObj.courses.map(c => ({
+            id: c.id,
+            name: c.name,
+            icon: c.icon,
+            _storedInIDB: true
+          }))
+        });
+        localStorage.setItem('conlearn_v21_full_data', JSON.stringify(liteObj));
+      }
+    } catch (e) {
+      try {
+        localStorage.removeItem('conlearn_v21_full_data');
+      } catch (_) {}
+    }
+  };
+
+  async function restoreFullStateOnBoot() {
+    const idbData = await loadStateFromIDB();
+    if (idbData && Array.isArray(idbData.courses) && idbData.courses.length > 0) {
+      window.courses = idbData.courses;
+      if (Array.isArray(idbData.folders)) window.folders = idbData.folders;
+      if (idbData.activeCourseId) window.activeCourseId = idbData.activeCourseId;
+      if (idbData.activeFolderTab) window.activeFolderTab = idbData.activeFolderTab;
+      if (typeof window.renderAuthScreen === 'function') {
+        const authEl = document.getElementById('auth-screen');
+        if (authEl && !authEl.classList.contains('hidden')) {
+          window.renderAuthScreen();
+        }
+      }
+    } else if (Array.isArray(window.courses) && window.courses.length > 0) {
+      window.saveAll();
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', restoreFullStateOnBoot);
+  } else {
+    restoreFullStateOnBoot();
+  }
+})();
 </script>
 </body>
 </html>
