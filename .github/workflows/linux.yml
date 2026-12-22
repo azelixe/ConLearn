@@ -1,0 +1,32 @@
+name: linux
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: python3 web/build.py
+      - run: cp -r dist desktop/app
+      - run: node -e "const f='desktop/package.json',p=require('./'+f);p.build.publish=null;require('fs').writeFileSync(f,JSON.stringify(p))"
+      - run: npm install
+        working-directory: desktop
+      - run: >-
+          npx electron-builder --linux AppImage tar.gz --publish never
+          -c.linux.icon=app/icon-512.png
+          -c.linux.category=Education
+          '-c.artifactName=ConLearn-${version}-${arch}.${ext}'
+        working-directory: desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ConLearn-linux
+          path: |
+            desktop/dist/*.AppImage
+            desktop/dist/*.tar.gz
