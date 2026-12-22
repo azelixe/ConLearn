@@ -13514,13 +13514,14 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
     showList(e.target);
   }, true);
 
-  // input, не добавленный в DOM: его клик не доходит до document
+  // input, не добавленный в DOM: его клик не дохдит до document
   HTMLInputElement.prototype.click = function () {
     if (!this.isConnected && shouldIntercept(this)) { showList(this); return; }
     return nativeClick.apply(this, arguments);
   };
 })();
-</script>
+</script
+    
     <script src="persist-fix.js"></script>
     <script src="cl-patch-colors-tables.js"></script>
 </body>
