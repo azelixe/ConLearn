@@ -1,32 +1,91 @@
 name: linux
+
 on:
   push:
-    branches: [main]
+    paths:
+      - 'www/**'
+      - 'icon.png'
+      - '.github/workflows/linux.yml'
   workflow_dispatch:
-permissions:
-  contents: read
+
 jobs:
   linux:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-      - run: python3 web/build.py
-      - run: cp -r dist desktop/app
-      - run: node -e "const f='desktop/package.json',p=require('./'+f);p.build.publish=null;require('fs').writeFileSync(f,JSON.stringify(p))"
-      - run: npm install
-        working-directory: desktop
-      - run: >-
-          npx electron-builder --linux AppImage tar.gz --publish never
-          -c.linux.icon=app/icon-512.png
-          -c.linux.category=Education
-          '-c.artifactName=ConLearn-${version}-${arch}.${ext}'
-        working-directory: desktop
+          node-version: '22'
+
+      - name: Prepare Electron app
+        run: |
+          mkdir -p electron-app/www
+          cp -r www/. electron-app/www/
+          cp icon.png electron-app/icon.png
+
+          cat > electron-app/main.js <<'EOF'
+          const { app, BrowserWindow, session, shell } = require('electron');
+          const path = require('path');
+
+          function createWindow() {
+            const win = new BrowserWindow({
+              width: 1200,
+              height: 820,
+              minWidth: 380,
+              minHeight: 600,
+              title: 'ConLearn',
+              icon: path.join(__dirname, 'icon.png'),
+              autoHideMenuBar: true,
+              webPreferences: {
+                contextIsolation: true,
+                nodeIntegration: false
+              }
+            });
+
+            session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => {
+              cb(permission === 'media');
+            });
+
+            win.webContents.setWindowOpenHandler(({ url }) => {
+              shell.openExternal(url);
+              return { action: 'deny' };
+            });
+
+            win.loadFile(path.join(__dirname, 'www', 'index.html'));
+          }
+
+          app.whenReady().then(createWindow);
+          app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+          EOF
+
+          cat > electron-app/package.json <<'EOF'
+          {
+            "name": "conlearn",
+            "version": "21.0.0",
+            "description": "ConLearn Offline Language Constructor",
+            "author": "azelixe",
+            "main": "main.js",
+            "build": {
+              "appId": "com.azelixe.conlearn",
+              "productName": "ConLearn",
+              "publish": null,
+              "files": ["main.js", "icon.png", "www/**"],
+              "linux": { "target": ["AppImage", "tar.gz"], "icon": "icon.png", "category": "Education" },
+              "artifactName": "ConLearn-${version}-${arch}.${ext}"
+            }
+          }
+          EOF
+
+      - name: Build AppImage
+        working-directory: electron-app
+        run: |
+          npm install --save-dev electron@^39 electron-builder@^26
+          npx electron-builder --linux --publish never
+
       - uses: actions/upload-artifact@v4
         with:
           name: ConLearn-linux
           path: |
-            desktop/dist/*.AppImage
-            desktop/dist/*.tar.gz
+            electron-app/dist/*.AppImage
+            electron-app/dist/*.tar.gz
