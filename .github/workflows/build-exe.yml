@@ -1,0 +1,91 @@
+name: Build Windows EXE
+
+on:
+  push:
+    paths:
+      - 'www/index.html'
+      - 'icon.png'
+  workflow_dispatch:
+
+jobs:
+  build-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Prepare Electron app
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path electron-app/www
+          Copy-Item -Recurse -Force www/* electron-app/www/
+          if (Test-Path icon.png) { Copy-Item -Force icon.png electron-app/icon.png }
+
+          @'
+          const { app, BrowserWindow, session, shell } = require('electron');
+          const path = require('path');
+
+          function createWindow() {
+            const win = new BrowserWindow({
+              width: 1200,
+              height: 820,
+              minWidth: 380,
+              minHeight: 600,
+              title: 'ConLearn',
+              icon: path.join(__dirname, 'icon.png'),
+              autoHideMenuBar: true,
+              webPreferences: {
+                contextIsolation: true,
+                nodeIntegration: false
+              }
+            });
+
+            session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => {
+              cb(permission === 'media');
+            });
+
+            win.webContents.setWindowOpenHandler(({ url }) => {
+              shell.openExternal(url);
+              return { action: 'deny' };
+            });
+
+            win.loadFile(path.join(__dirname, 'www', 'index.html'));
+          }
+
+          app.whenReady().then(createWindow);
+          app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+          '@ | Set-Content -Encoding UTF8 electron-app/main.js
+
+          @'
+          {
+            "name": "conlearn-desktop",
+            "version": "21.0.0",
+            "description": "ConLearn Offline Language Constructor",
+            "main": "main.js",
+            "build": {
+              "appId": "com.azelixe.conlearn",
+              "productName": "ConLearn",
+              "win": {
+                "target": "portable",
+                "icon": "icon.png"
+              }
+            }
+          }
+          '@ | Set-Content -Encoding UTF8 electron-app/package.json
+
+      - name: Build Portable EXE
+        working-directory: electron-app
+        run: |
+          npm install --save-dev electron@31.7.7 electron-builder@24.13.3
+          npx electron-builder --win portable
+
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ConLearn-Windows-EXE
+          path: electron-app/dist/*.exe
