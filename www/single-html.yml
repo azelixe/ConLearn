@@ -1,0 +1,33 @@
+name: single-html
+
+on:
+  push:
+    paths:
+      - 'www/**'
+      - '.github/workflows/single-html.yml'
+  workflow_dispatch:
+
+jobs:
+  html:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build one-file HTML
+        run: |
+          python3 - <<'EOF'
+          import re, pathlib
+          www = pathlib.Path('www')
+          html = (www / 'index.html').read_text(encoding='utf-8')
+          def inline(m):
+              code = (www / m.group(1)).read_text(encoding='utf-8')
+              code = re.sub(r'</(script)', r'<\\/\1', code, flags=re.I)
+              return '<script>\n' + code + '\n</script>'
+          html = re.sub(r'<script src="([\w.-]+\.js)"></script>', inline, html)
+          pathlib.Path('ConLearn.html').write_text(html, encoding='utf-8')
+          EOF
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ConLearn-HTML
+          path: ConLearn.html
