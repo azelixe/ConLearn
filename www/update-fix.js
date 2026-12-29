@@ -3,7 +3,7 @@
 (function conlearnUpdateNotice() {
   'use strict';
   // ПРИ КАЖДОМ РЕЛИЗЕ меняйте на номер этой версии (как тег на GitHub)
-  var CURRENT = '21.0.1';
+  var CURRENT = '22.7.0';
   var API = 'https://api.github.com/repos/azelixe/ConLearn/releases/latest';
   var PAGE = 'https://github.com/azelixe/ConLearn/releases/latest';
   var KEY_LATEST = 'conlearn_latest_version', KEY_SEEN = 'conlearn_update_notified';

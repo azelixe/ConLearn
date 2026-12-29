@@ -3,7 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ConLearn-v21</title>
+<title>ConLearn 22.7.0</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ConLearn">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
     :root {
       --bg: #eef2f6;
@@ -1724,7 +1729,7 @@ html:not(.cl-v18-ios) #notebook-textarea.cl-v19-mono{font-size:13px!important;le
     align-items: center;
   }
 
-    /* === ConLearn-v21: library, folders, role modal, witch widget === */
+    /* === ConLearn 22.7.0: library, folders, role modal, witch widget === */
     .action-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
     .course-list-item {
       display: flex; justify-content: space-between; align-items: center; gap: 10px;
@@ -1782,7 +1787,12 @@ html:not(.cl-v18-ios) #notebook-textarea.cl-v19-mono{font-size:13px!important;le
 </head>
 <body>
 
-  <div id="splash">ConLearn✨</div>
+  <div id="splash" style="flex-direction:column;text-align:center;padding:24px;">ConLearn✨
+    <p class="cl22-stuck">Заставка не пропадает? Это значит, что приложение открыто как файл (например, из «Файлов» на iPhone) и не запустилось. Откройте его по ссылке https:// в Safari.<br><br>Stuck here? Open the app by its https:// link in Safari, not as a file.</p>
+    <p id="cl22-err" style="font-size:12px;color:#ef4444;word-break:break-word;"></p>
+  </div>
+  <style>.cl22-stuck{font-size:15px;line-height:1.4;color:var(--muted);text-shadow:none;max-width:340px;opacity:0;animation:cl22show .3s 5s forwards}@keyframes cl22show{to{opacity:1}}</style>
+  <script>window.addEventListener('error',function(e){var n=document.getElementById('cl22-err');if(n&&!n.textContent)n.textContent=e.message+' ('+e.lineno+':'+e.colno+')';});</script>
 
   <div id="auth-screen" class="container hidden"></div>
 
@@ -1933,6 +1943,13 @@ html:not(.cl-v18-ios) #notebook-textarea.cl-v19-mono{font-size:13px!important;le
           <input type="password" id="course-pin-input" maxlength="6" autocomplete="new-password">
           <label class="field-label" data-i18n="specialCharsLabel"></label>
           <input type="text" id="course-special-chars-input" placeholder="á č ŋ ʔ š ž">
+          <label class="field-label" id="cl22-l-abc"></label>
+          <input type="text" id="cl22-alphabet" placeholder="a á b d e ŋ sh …" autocapitalize="off">
+          <label class="field-label" id="cl22-l-font"></label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <select id="cl22-course-font" style="flex:1;min-width:160px;"></select>
+            <button type="button" class="btn btn-outline btn-sm" id="cl22-font-upload">📁</button>
+          </div>
 
           <label class="field-label" data-i18n="flagLabel"></label>
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
@@ -2079,7 +2096,7 @@ html:not(.cl-v18-ios) #notebook-textarea.cl-v19-mono{font-size:13px!important;le
 
 <script>
     // ===== Module: Config =====
-    const APP_VERSION = '21.0.0';
+    const APP_VERSION = '22.7.0';
     const GITHUB_REPO = 'USERNAME/REPO';
 
 
@@ -5714,7 +5731,7 @@ const I18N = {
     function sanitizeRichHtml(rawHtml) {
       const template = document.createElement('template');
       template.innerHTML = String(rawHtml ?? '');
-      const allowedTags = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'BR', 'P', 'DIV', 'SPAN', 'FONT', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'CAPTION']);
+      const allowedTags = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'IMG', 'BR', 'P', 'DIV', 'SPAN', 'FONT', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'CAPTION']);
 
       function cleanNode(node) {
         if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.textContent || '');
@@ -5730,6 +5747,26 @@ const I18N = {
         if (tag === 'TABLE') el.className = 'v18-table';
         if (tag === 'SPAN' && node.style && node.style.color) el.style.color = node.style.color;
         if (tag === 'FONT' && node.getAttribute('color')) el.style.color = node.getAttribute('color');
+        if (tag === 'SPAN' || tag === 'FONT') {
+          let fam = (tag === 'FONT' && node.getAttribute('face')) || node.style.fontFamily || '';
+          fam = fam.replace(/["']/g, '');
+          const builtin = { CLB_sans: 'var(--cl-font-sans)', CLB_serif: 'var(--cl-font-serif)', CLB_mono: 'var(--cl-font-mono)', CLB_phonetic: 'var(--cl-font-phonetic)', CLB_hand: 'var(--cl-font-handwritten)' };
+          if (builtin[fam]) el.style.fontFamily = builtin[fam];
+          else if (/^var\(--cl-font-\w+\)$/.test(node.style.fontFamily)) el.style.fontFamily = node.style.fontFamily;
+          else if (/^[\w \-]+$/.test(fam)) el.style.fontFamily = '"' + fam + '"';
+          const deco = node.style.textDecorationLine || node.style.textDecoration;
+          if (/^(underline|line-through)( (underline|line-through))?$/.test(deco)) el.style.textDecoration = deco;
+          const audio = node.getAttribute('data-audio');
+          if (audio && /^data:(audio|video)\/[\w.+-]+[;,]/.test(audio)) { el.className = 'cl-aw'; el.setAttribute('data-audio', audio); }
+        }
+        if (tag === 'IMG') {
+          const src = node.getAttribute('src') || '';
+          if (!/^data:image\//.test(src)) return frag;
+          el.className = 'cl-rt-img';
+          el.setAttribute('src', src);
+          el.setAttribute('alt', node.getAttribute('alt') || '');
+          if (/^\d{1,3}%$/.test(node.style.width)) el.style.width = node.style.width;
+        }
         children.forEach(ch => el.appendChild(cleanNode(ch)));
         return el;
       }
@@ -5835,6 +5872,7 @@ const I18N = {
         title: (src.title && String(src.title).trim()) || ('Урок ' + (lIdx + 1)),
         color: src.color || fallbackColor || '#58cc02',
         theory: src.theory || '',
+        grammarHtml: src.grammarHtml || '',
         tasks: Array.isArray(src.tasks) ? src.tasks : []
       };
     }
@@ -5861,6 +5899,7 @@ const I18N = {
             grammarHtml: sObj.grammarHtml || sObj.grammar || '',
             grammarAudio: sObj.grammarAudio || '',
             grammarAudioName: sObj.grammarAudioName || '',
+            grammarImages: Array.isArray(sObj.grammarImages) ? sObj.grammarImages : [],
             culture: sObj.culture && typeof sObj.culture === 'object' ? sObj.culture : null,
             lessons
           };
@@ -5920,6 +5959,9 @@ const I18N = {
         pin: /^\d{6}$/.test(rawPin) ? pinHash(courseIdForPin, rawPin) : (/^h1:[0-9a-f]{64}$/.test(rawPin) ? rawPin : ''),
         flag: parsed.flag || '',
         specialChars: parsed.specialChars || '',
+        alphabet: parsed.alphabet || '',
+        fonts: Array.isArray(parsed.fonts) ? parsed.fonts.filter(f => f && /^\w+$/.test(f.id) && /^data:[\w\/+.\-]*;base64,[A-Za-z0-9+\/=]+$/.test(f.dataUrl)) : [],
+        fontMain: parsed.fontMain,
         glossary: Array.isArray(parsed.glossary) ? parsed.glossary : [],
         solvedWorks: Array.isArray(parsed.solvedWorks) ? parsed.solvedWorks : [],
         teacherGrades: Array.isArray(parsed.teacherGrades) ? parsed.teacherGrades : [],
@@ -6877,6 +6919,10 @@ const I18N = {
         clone.sections.forEach(sec => {
           sec.image = '';
           sec.grammarAudio = '';
+          sec.grammarImages = [];
+          const noMedia = h => String(h || '').replace(/<img[^>]*>/g, '').replace(/ data-audio="[^"]*"/g, '').replace(/ class="cl-aw"/g, '');
+          sec.grammarHtml = noMedia(sec.grammarHtml);
+          (sec.lessons || []).forEach(les => { les.theory = noMedia(les.theory); les.grammarHtml = noMedia(les.grammarHtml); });
           (sec.lessons || []).forEach(les => {
             (les.tasks || []).forEach(task => {
               if (task.type === 'imageQuiz') task.image = '';
@@ -8241,7 +8287,7 @@ const I18N = {
       if (!f) return;
       const pack = {
         type: 'conlearn_folder',
-        version: 'v21',
+        version: 'v22',
         folderName: f.name,
         courses: coursesInFolder(folderId)
       };
@@ -8456,7 +8502,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
             <button type="button" class="v18-culture-btn" onclick="createFolderPrompt()">${escapeHtml(t('newFolderBtn'))}</button>
           </div>
           ${bodyHtml}
-          <div class="cl-v19-ver">ConLearn-v21</div>
+          <div class="cl-v19-ver">ConLearn 22.7.0</div>
         </div>
       `;
       triggerFadeIn(box);
@@ -8495,7 +8541,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
       if (!/^\d{6}$/.test(pin)) return alert(clTL('Пароль должен состоять из 6 цифр.', 'PIN must be 6 digits.'));
       const created = normalizeCourseObject({
         id: 'c_' + Date.now(),
-        version: 'v21',
+        version: 'v22',
         courseKind,
         name,
         courseLanguage,
@@ -9053,7 +9099,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
 
     // ===== Module: UI extras (topbar, compat, tabname, practice, speed, v19, v20 patches, witch) =====
 (function () {
-  const APP_NAME = 'ConLearn-v21';
+  const APP_NAME = 'ConLearn 22.7.0';
 
   function patchDownloadNames() {
     const origClick = HTMLAnchorElement.prototype.click;
@@ -9152,7 +9198,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
   }
 
   window.ConLearnV18 = Object.assign(window.ConLearnV18 || {}, {
-    version: 'v21',
+    version: 'v22',
     appName: APP_NAME,
     refreshTopbar: buildKeyDeck
   });
@@ -10090,16 +10136,16 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
 (function () {
   'use strict';
 
-  document.title = 'ConLearn-v21';
+  document.title = 'ConLearn 22.7.0';
   const splashEl = document.getElementById('splash');
-  if (splashEl) splashEl.textContent = 'ConLearn✨';
+  
 
   (function setupPWA() {
     try {
       const iconSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#58cc02"/><text x="32" y="44" font-size="34" text-anchor="middle" fill="#fff" font-family="sans-serif" font-weight="900">C✨</text></svg>';
       const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
       const manifest = {
-        name: 'ConLearn-v21',
+        name: 'ConLearn 22.7.0',
         short_name: 'ConLearn',
         start_url: '.',
         display: 'standalone',
@@ -10110,7 +10156,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
       const link = document.createElement('link');
       link.rel = 'manifest';
       link.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifest));
-      document.head.appendChild(link);
+      if (!document.querySelector('link[rel="manifest"]')) document.head.appendChild(link);
     } catch (e) {}
   })();
 
@@ -10538,7 +10584,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
   window.exportAllCoursesBackup = function () {
     return triggerJsonDownload(
       { backupType: 'conlearn_all', version: 'v20', courses },
-      'ConLearn-v20_backup.json'
+      'ConLearn-22.7.0_backup.json'
     );
   };
 
@@ -11401,18 +11447,6 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
         deleteFont: function (id) { return idbDelete('fonts', id); }
       };
 
-      var origReadFile = window.readFileAsDataUrl;
-      if (typeof origReadFile === 'function') {
-        window.readFileAsDataUrl = function (file) {
-          return origReadFile.apply(this, arguments).then(function (dataUrl) {
-            if (file && dataUrl && window.ConLearnMediaDB) {
-              window.ConLearnMediaDB.saveBlob('blob_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), dataUrl, { name: file.name || 'media', type: file.type || '' });
-            }
-            return dataUrl;
-          });
-        };
-      }
-
       function registerFontRec(rec) {
         if (!rec || !rec.id || !rec.dataUrl || typeof FontFace === 'undefined') return Promise.resolve();
         try {
@@ -11692,6 +11726,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
             '</label>' +
             customList +
           '</div>' +
+          '<div style="text-align:center;color:var(--muted);font-size:12px;margin-top:8px;">ConLearn 22.7.0</div>' +
           '<div class="cl-v20-witch-secret" onclick="revealWitchQuestion()">🔮 ' + escapeHtml(t('hintWitchTitle')) + '</div>' +
           '<button type="button" class="btn btn-sm cl-p1-support-btn" onclick="openSupportAuthorModal()">💛 ' + escapeHtml(t('supportAuthorBtn')) + '</button>' +
           '<div style="display:flex;justify-content:flex-end;margin-top:14px;">' +
@@ -11764,7 +11799,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
               '<button type="button" class="v18-culture-btn" onclick="createFolderPrompt()">' + escapeHtml(t('newFolderBtn')) + '</button>' +
             '</div>' +
             bodyHtml +
-            '<div class="cl-v19-ver">ConLearn-v21</div>' +
+            '<div class="cl-v19-ver">ConLearn 22.7.0</div>' +
           '</div>';
         triggerFadeIn(box);
       };
@@ -12264,7 +12299,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
       }
 
       function checkGithubUpdateSilent() {
-        var APP_VER = '21.0.0';
+        var APP_VER = '22.7.0';
         fetch('https://api.github.com/repos/azelixe/ConLearn/releases/latest', { cache: 'no-store' })
           .then(function (r) { return r.ok ? r.json() : null; })
           .then(function (data) {
@@ -13524,5 +13559,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
     <script src="persist-fix.js"></script>
     <script src="cl-patch-colors-tables.js"></script>
     <script src="update-fix.js"></script>
+    <script src="cl-fonts.js"></script>
+    <script src="cl-v22.js"></script>
 </body>
 </html>
