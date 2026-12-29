@@ -1,6 +1,6 @@
 {
   "name": "conlearn",
-  "version": "22.7.0",
+  "version": "22.7.1",
   "description": "ConLearn offline language and conlang constructor",
   "dependencies": {
     "@capacitor/android": "^6.0.0",
