@@ -62,7 +62,7 @@ jobs:
           cat > electron-app/package.json <<'EOF'
           {
             "name": "conlearn",
-            "version": "21.0.0",
+            "version": "22.7.0",
             "description": "ConLearn Offline Language Constructor",
             "author": "azelixe",
             "main": "main.js",

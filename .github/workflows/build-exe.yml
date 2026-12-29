@@ -3,7 +3,8 @@ name: Build Windows EXE
 on:
   push:
     paths:
-      - 'www/index.html'
+      - 'www/**'
+      - '.github/workflows/build-exe.yml'
       - 'icon.png'
   workflow_dispatch:
 
@@ -64,7 +65,7 @@ jobs:
           @'
           {
             "name": "conlearn-desktop",
-            "version": "21.0.0",
+            "version": "22.7.0",
             "description": "ConLearn Offline Language Constructor",
             "main": "main.js",
             "build": {
