@@ -1,5 +1,5 @@
 /* Офлайн-режим: сначала сеть (чтобы приходили обновления), без сети — из кэша */
-const CACHE = 'conlearn-v22-7';
+const CACHE = 'conlearn-v22-7-1';
 const FILES = ['./', 'index.html', 'persist-fix.js', 'cl-patch-colors-tables.js', 'update-fix.js', 'cl-v22.js', 'cl-fonts.js',
   'manifest.webmanifest', 'apple-touch-icon.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));

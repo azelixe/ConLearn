@@ -666,16 +666,15 @@
     '#tab-grammar.cl22-open .card>:not(#grammar-list){display:none}',
     '#grammar-list .cl22-page{min-height:55vh;width:100%;max-width:none;margin:0;box-sizing:border-box}',
     '.cl22-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}',
-    '.glossary-table td:empty{display:none}',
     '#glossary-editor-box.cl22-closed{display:none}#cl22-add-toggle{width:100%;margin-top:8px}#cl22-add-toggle[hidden]{display:none}',
     '@media (max-width:600px){',
     '.container{padding-left:4px;padding-right:4px}',
     '#tab-grammar .card,#tab-glossary .card,#tab-notebook .card,#tab-editor .card{padding:8px 6px;border-width:0;border-radius:8px;box-shadow:none}',
-    '.glossary-table,.glossary-table tbody{display:block;width:100%}',
-    '.glossary-table tr{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin-bottom:8px}',
-    '.glossary-table td{border:0!important;padding:2px 0!important;min-width:0;overflow-wrap:anywhere;white-space:normal!important}',
-    '.glossary-table td strong{font-size:17px}',
-    '.glossary-table td:last-child:has(button[onclick^="editGlossary"]){margin-left:auto}',
+    '.glossary-table{font-size:13px}',
+    '.glossary-table th,.glossary-table td{padding:6px 4px!important;overflow-wrap:anywhere;white-space:normal!important}',
+    '.glossary-table td:has(>.cl-v19-play),.glossary-table td.cl-v19-snd{width:1%;padding:4px 2px!important}',
+    '.glossary-table td:has(button[onclick^="editGlossary"]){width:1%;text-align:center}',
+    '.glossary-table td button[onclick*="Glossary"]{display:block;margin:2px auto;padding:4px 6px;min-width:0}',
     '}',
     '.rte-editor img,.theory-box img,#player-theory img,.cl-rt-img{max-width:100%;height:auto;border-radius:8px;vertical-align:middle}',
     '.cl-aw{cursor:pointer;border-bottom:2px dotted var(--secondary)}.cl-aw::after{content:"🔊";font-size:.65em;vertical-align:super}',
@@ -691,4 +690,78 @@
   document.head.appendChild(css);
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+
+/* ---------- дополнительные темы и снег (только в зимней теме) ---------- */
+(function () {
+  'use strict';
+  var LANGS = ['ru', 'en', 'es', 'de', 'ua', 'pl', 'fr', 'it', 'zh', 'tr'];
+  var THEMES = [
+    ['winter', '❄️', ['Зимняя', 'Winter', 'Invierno', 'Winter', 'Зимова', 'Zimowy', 'Hiver', 'Inverno', '冬季', 'Kış'],
+      ['#0d1b2e', '#16294a', '#eef6ff', '#9db6d6', '#2c4a75', '#5ab8f0', '#2f86bd', '#8fa8ff', '#5f76c9', 'dark']],
+    ['ocean', '🌊', ['Океан', 'Ocean', 'Océano', 'Ozean', 'Океан', 'Ocean', 'Océan', 'Oceano', '海洋', 'Okyanus'],
+      ['#e6f4f8', '#ffffff', '#103542', '#5d7f8b', '#bcdde6', '#0e9aa7', '#0a6f78', '#2b78c2', '#1f598f', 'light']],
+    ['sakura', '🌸', ['Сакура', 'Sakura', 'Sakura', 'Sakura', 'Сакура', 'Sakura', 'Sakura', 'Sakura', '樱花', 'Sakura'],
+      ['#fdeef3', '#fffafc', '#4a2635', '#96677a', '#f3c9d8', '#e0618c', '#b3446a', '#8e6bb8', '#6b4f8e', 'light']],
+    ['lavender', '💜', ['Лавандовая', 'Lavender', 'Lavanda', 'Lavendel', 'Лавандова', 'Lawendowy', 'Lavande', 'Lavanda', '薰衣草', 'Lavanta'],
+      ['#f1eefb', '#fcfbff', '#2e2650', '#736b96', '#d8d1f0', '#7c5cd6', '#5a3fab', '#3f87c9', '#2d6598', 'light']],
+    ['sunset', '🌇', ['Закат', 'Sunset', 'Atardecer', 'Sonnenuntergang', 'Захід сонця', 'Zachód słońca', 'Coucher de soleil', 'Tramonto', '日落', 'Gün batımı'],
+      ['#2a1622', '#3d2030', '#ffeee2', '#d3a596', '#663448', '#ff8a4c', '#c85f27', '#e0569b', '#a93a72', 'dark']],
+    ['midnight', '🌌', ['Полночь (чёрная)', 'Midnight (black)', 'Medianoche (negro)', 'Mitternacht (Schwarz)', 'Північ (чорна)', 'Północ (czarny)', 'Minuit (noir)', 'Mezzanotte (nero)', '午夜（纯黑）', 'Gece yarısı (siyah)'],
+      ['#000000', '#0e0e12', '#ededf2', '#8e8e9c', '#27272f', '#58cc02', '#357d00', '#38bdf8', '#0284c7', 'dark']]
+  ];
+
+  var css = THEMES.map(function (t) {
+    var c = t[3], dark = c[9] === 'dark';
+    return '[data-theme="' + t[0] + '"]{color-scheme:' + c[9] + ';--bg:' + c[0] + ';--surface:' + c[1] + ';--card-bg:' + c[1] +
+      ';--text:' + c[2] + ';--muted:' + c[3] + ';--border:' + c[4] +
+      ';--primary:' + c[5] + ';--primary-depth:' + c[6] + ';--primary-hover:' + c[5] +
+      ';--secondary:' + c[7] + ';--secondary-depth:' + c[8] + ';--secondary-hover:' + c[7] +
+      ';--danger:#e5484d;--danger-depth:#b4282d;--danger-hover:#ef5b60' +
+      (dark ? ';--ok-bg:#14452f;--ok-border:#2fbf71;--ok-text:#c4f5da;--err-bg:#5a1f26;--err-border:#f87171;--err-text:#fecaca'
+            : ';--ok-bg:#dcf5e3;--ok-border:#38a860;--ok-text:#1d5c34;--err-bg:#fbe0e2;--err-border:#d9454f;--err-text:#8a1f27') +
+      ';--match-sel-bg:' + c[4] + ';--match-conn-bg:' + (dark ? '#14452f' : '#dcf5e3') +
+      ';--shadow:0 5px 0 rgba(0,0,0,' + (dark ? '.3' : '.06') + '),0 10px 22px rgba(0,0,0,' + (dark ? '.3' : '.07') + ')}';
+  }).join('\n') + '\n#cl-snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2147483000}';
+  var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+
+  window.clExtraThemes = function () {
+    var i = LANGS.indexOf(typeof appLang === 'string' ? appLang : 'ru');
+    return THEMES.map(function (t) { return [t[0], t[1] + ' ' + t[2][i < 0 ? 1 : i]]; });
+  };
+
+  var canvas = null, raf = 0, flakes = [], last = 0;
+  function size() {
+    if (!canvas) return;
+    canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+    var n = Math.min(140, Math.round(canvas.width * canvas.height / 7000));
+    flakes = [];
+    for (var i = 0; i < n; i++) flakes.push({ x: Math.random() * canvas.width, y: Math.random() * canvas.height, r: 1 + Math.random() * 2.4, p: Math.random() * 6.28 });
+  }
+  function frame(now) {
+    raf = requestAnimationFrame(frame);
+    var dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
+    var g = canvas.getContext('2d');
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    g.fillStyle = 'rgba(255,255,255,.8)';
+    g.beginPath();
+    flakes.forEach(function (f) {
+      f.y += (18 + f.r * 16) * dt; f.p += dt; f.x += Math.sin(f.p) * 12 * dt;
+      if (f.y > canvas.height + 4) { f.y = -4; f.x = Math.random() * canvas.width; }
+      g.moveTo(f.x + f.r, f.y); g.arc(f.x, f.y, f.r, 0, 6.2832);
+    });
+    g.fill();
+  }
+  function sync() {
+    var on = document.documentElement.getAttribute('data-theme') === 'winter';
+    if (on && !canvas) {
+      canvas = document.createElement('canvas'); canvas.id = 'cl-snow'; canvas.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(canvas); size(); last = performance.now(); raf = requestAnimationFrame(frame);
+    } else if (!on && canvas) {
+      cancelAnimationFrame(raf); canvas.remove(); canvas = null; flakes = [];
+    }
+  }
+  window.addEventListener('resize', size);
+  new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  sync();
 })();

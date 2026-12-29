@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ConLearn 22.7.0</title>
+<title>ConLearn 22.7.1</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1729,7 +1729,7 @@ html:not(.cl-v18-ios) #notebook-textarea.cl-v19-mono{font-size:13px!important;le
     align-items: center;
   }
 
-    /* === ConLearn 22.7.0: library, folders, role modal, witch widget === */
+    /* === ConLearn 22.7.1: library, folders, role modal, witch widget === */
     .action-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
     .course-list-item {
       display: flex; justify-content: space-between; align-items: center; gap: 10px;
@@ -1940,7 +1940,7 @@ html:not(.cl-v18-ios) #notebook-textarea.cl-v19-mono{font-size:13px!important;le
           <label class="field-label" data-i18n="courseAuthorLabel"></label>
           <input type="text" id="course-author-input">
           <label class="field-label" data-i18n="coursePinLabel"></label>
-          <input type="password" id="course-pin-input" maxlength="6" autocomplete="new-password">
+          <input type="text" id="course-pin-input" maxlength="6" autocomplete="new-password">
           <label class="field-label" data-i18n="specialCharsLabel"></label>
           <input type="text" id="course-special-chars-input" placeholder="á č ŋ ʔ š ž">
           <label class="field-label" id="cl22-l-abc"></label>
@@ -2096,7 +2096,7 @@ html:not(.cl-v18-ios) #notebook-textarea.cl-v19-mono{font-size:13px!important;le
 
 <script>
     // ===== Module: Config =====
-    const APP_VERSION = '22.7.0';
+    const APP_VERSION = '22.7.1';
     const GITHUB_REPO = 'USERNAME/REPO';
 
 
@@ -5724,8 +5724,52 @@ const I18N = {
       return !!course && /^h1:[0-9a-f]{64}$/.test(String(course.pin || ''));
     }
 
+    // Пароль «вшит» в курс: соль (pinSalt) не меняется при копировании/импорте,
+    // pinView хранит его в скрытом виде, чтобы показывать автору в настройках.
+    function pinPack(pin) {
+      return 'v1:' + btoa(String(pin).split('').map((d, i) => String.fromCharCode(d.charCodeAt(0) ^ (23 + i))).join(''));
+    }
+    function pinUnpack(packed) {
+      try {
+        if (!/^v1:/.test(packed || '')) return '';
+        return atob(packed.slice(3)).split('').map((d, i) => String.fromCharCode(d.charCodeAt(0) ^ (23 + i))).join('');
+      } catch (e) { return ''; }
+    }
+
     function pinMatches(course, entered) {
-      return isPinSet(course) && /^\d{6}$/.test(entered) && pinHash(course.id, entered) === course.pin;
+      if (!isPinSet(course) || !/^\d{6}$/.test(entered)) return false;
+      // ранее импортированные копии: хэш мог быть привязан к ID другого/исходного курса
+      const salts = new Set([course.pinSalt, course.id, course.originId].concat((courses || []).map(c => c.id), (courses || []).map(c => c.originId)));
+      for (const salt of salts) {
+        if (!salt || pinHash(salt, entered) !== course.pin) continue;
+        if (course.pinSalt !== salt || pinUnpack(course.pinView) !== entered) {
+          course.pinSalt = salt;
+          course.pinView = pinPack(entered);
+          saveAll();
+        }
+        return true;
+      }
+      return false;
+    }
+
+    function showCoursePin(c) {
+      const inp = document.getElementById('course-pin-input');
+      if (!inp) return;
+      const set = isPinSet(c);
+      inp.type = 'text';
+      inp.setAttribute('inputmode', 'numeric');
+      inp.readOnly = set;
+      inp.value = set ? pinUnpack(c.pinView) : '';
+      inp.placeholder = set
+        ? clTL('Появится после следующего входа по паролю', 'Shown after the next PIN login')
+        : clTL('Новый пароль (6 цифр), пусто — не менять', 'New PIN (6 digits), empty = keep');
+    }
+
+    function setCoursePinOnce(c, pin) {
+      if (!pin || isPinSet(c)) return;
+      c.pinSalt = c.pinSalt || c.id;
+      c.pin = pinHash(c.pinSalt, pin);
+      c.pinView = pinPack(pin);
     }
 
     function sanitizeRichHtml(rawHtml) {
@@ -5946,8 +5990,10 @@ const I18N = {
         sections = [createEmptySection(0)];
       }
 
-      const rawPin = parsed.pin !== undefined && parsed.pin !== null ? String(parsed.pin).trim() : '';
+      const rawPin = String(parsed.pin || parsed.teacherPin || '').trim();
       const courseIdForPin = parsed.id || ('c_' + Date.now() + '_' + Math.floor(Math.random() * 1000));
+      const pinSalt = String(parsed.pinSalt || courseIdForPin);
+      const pinPlain = /^\d{6}$/.test(rawPin);
 
       return {
         id: courseIdForPin,
@@ -5956,7 +6002,10 @@ const I18N = {
         name: (parsed.name && String(parsed.name).trim()) || 'Course',
         courseLanguage: parsed.courseLanguage ? String(parsed.courseLanguage).trim() : '',
         author: parsed.author ? String(parsed.author).trim() : '',
-        pin: /^\d{6}$/.test(rawPin) ? pinHash(courseIdForPin, rawPin) : (/^h1:[0-9a-f]{64}$/.test(rawPin) ? rawPin : ''),
+        pin: pinPlain ? pinHash(pinSalt, rawPin) : (/^h1:[0-9a-f]{64}$/.test(rawPin) ? rawPin : ''),
+        pinSalt,
+        pinView: pinPlain ? pinPack(rawPin) : String(parsed.pinView || ''),
+        originId: parsed.originId || '',
         flag: parsed.flag || '',
         specialChars: parsed.specialChars || '',
         alphabet: parsed.alphabet || '',
@@ -6181,6 +6230,11 @@ const I18N = {
         courses.push(converted);
       } else {
         const idx = courses.findIndex(c => c.id === converted.id);
+        if (idx >= 0 && !converted.pin && courses[idx].pin) {
+          converted.pin = courses[idx].pin;
+          converted.pinSalt = courses[idx].pinSalt || courses[idx].id;
+          converted.pinView = courses[idx].pinView || '';
+        }
         if (idx >= 0) courses[idx] = converted;
         else courses.push(converted);
       }
@@ -6853,8 +6907,7 @@ const I18N = {
       document.getElementById('course-name-input').value = c.name || '';
       document.getElementById('course-lang-name-input').value = c.courseLanguage || '';
       document.getElementById('course-author-input').value = c.author || '';
-      document.getElementById('course-pin-input').value = '';
-    document.getElementById('course-pin-input').placeholder = clTL('Новый пароль (6 цифр), пусто — не менять', 'New PIN (6 digits), empty = keep');
+      showCoursePin(c);
       document.getElementById('course-special-chars-input').value = c.specialChars || '';
       const fp = document.getElementById('settings-flag-preview');
       fp.classList.toggle('hidden', !c.flag);
@@ -6899,7 +6952,7 @@ const I18N = {
       c.name = document.getElementById('course-name-input').value.trim() || c.name;
       c.courseLanguage = document.getElementById('course-lang-name-input').value.trim();
       c.author = document.getElementById('course-author-input').value.trim();
-      if (pin) c.pin = pinHash(c.id, pin);
+      setCoursePinOnce(c, pin);
       c.specialChars = document.getElementById('course-special-chars-input').value.trim();
       saveAll();
       updateHeader();
@@ -7567,8 +7620,7 @@ const I18N = {
     document.getElementById('course-kind-toggle-btn').textContent = c.courseKind === 'world' ? t('kindWorld') : t('kindConlang');
     document.getElementById('course-name-input').value = c.name || '';
     document.getElementById('course-author-input').value = c.author || '';
-    document.getElementById('course-pin-input').value = '';
-    document.getElementById('course-pin-input').placeholder = clTL('Новый пароль (6 цифр), пусто — не менять', 'New PIN (6 digits), empty = keep');
+    showCoursePin(c);
     document.getElementById('course-special-chars-input').value = c.specialChars || '';
     const fp = document.getElementById('settings-flag-preview');
     fp.classList.toggle('hidden', !c.flag);
@@ -7589,7 +7641,7 @@ const I18N = {
     c.name = document.getElementById('course-name-input').value.trim() || c.name;
     c.courseLanguage = '';
     c.author = document.getElementById('course-author-input').value.trim();
-    if (pin) c.pin = pinHash(c.id, pin);
+    setCoursePinOnce(c, pin);
     c.specialChars = document.getElementById('course-special-chars-input').value.trim();
     saveAll();
     updateHeader();
@@ -8309,7 +8361,7 @@ const I18N = {
           const importedCourses = Array.isArray(data.courses) ? data.courses : [];
           const newIds = [];
           importedCourses.forEach(raw => {
-            const normalized = normalizeCourseObject(Object.assign({}, raw, { id: 'c_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7) }));
+            const normalized = normalizeCourseObject(Object.assign({}, raw, { id: 'c_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7), pinSalt: raw.pinSalt || raw.id }));
             courses.push(normalized);
             newIds.push(normalized.id);
           });
@@ -8325,7 +8377,7 @@ const I18N = {
           alert(t('importFolderDone').replace('{0}', data.folderName || '').replace('{1}', String(newIds.length)));
         } else {
           const keepId = (data && data.id && !courses.some(c => c.id === data.id)) ? data.id : ('c_' + Date.now());
-const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId }));
+const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId, pinSalt: data.pinSalt || data.id || keepId }));
 
           courses.push(normalized);
           saveAll();
@@ -8502,7 +8554,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
             <button type="button" class="v18-culture-btn" onclick="createFolderPrompt()">${escapeHtml(t('newFolderBtn'))}</button>
           </div>
           ${bodyHtml}
-          <div class="cl-v19-ver">ConLearn 22.7.0</div>
+          <div class="cl-v19-ver">ConLearn 22.7.1</div>
         </div>
       `;
       triggerFadeIn(box);
@@ -8561,7 +8613,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
       if (!/^\d{6}$/.test(pin)) return alert(clTL('Пароль должен состоять из 6 цифр.', 'PIN must be 6 digits.'));
       const course = courses.find(c => c.id === courseId);
       if (!course) return;
-      course.pin = pinHash(course.id, pin);
+      setCoursePinOnce(course, pin);
       saveAll();
       closeModal();
       enterCourseWorkspace('teacher', courseId);
@@ -8571,10 +8623,10 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
       const course = courses.find(c => c.id === courseId);
       if (!course) return;
       const entered = String(document.getElementById('enter-pin-input').value || '').replace(/\s+/g, '').trim();
-      const okCurrent = pinMatches(course, entered);
-      const okOrigin = course.originId && isPinSet(course) && /^\d{6}$/.test(entered) && pinHash(course.originId, entered) === course.pin;
-      const okPlain = /^\d{6}$/.test(entered) && (entered === String(course.pin || '').trim() || entered === String(course.teacherPin || '').trim());
-      if (!okCurrent && !okOrigin && !okPlain) return alert(clTL('Неверный пароль!', 'Wrong PIN!'));
+      // очень старые курсы с открытым паролем
+      const plain = String(course.pin || course.teacherPin || '').trim();
+      if (!isPinSet(course) && /^\d{6}$/.test(plain)) setCoursePinOnce(course, plain);
+      if (!pinMatches(course, entered)) return alert(clTL('Неверный пароль!', 'Wrong PIN!'));
       closeModal();
       enterCourseWorkspace('teacher', courseId);
     }
@@ -8586,7 +8638,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
       ].map(([v, label]) => `<option value="${v}" ${(localStorage.getItem('conlearn_v21_main_font')||'sans')===v?'selected':''}>${escapeHtml(label)}</option>`).join('');
       const themeOptions = [
         ['light', t('themeLight')], ['dark', t('themeDark')], ['warm', t('themeWarm')], ['emerald', t('themeEmerald')]
-      ].map(([v, label]) => `<option value="${v}" ${(document.documentElement.getAttribute('data-theme')||'light')===v?'selected':''}>${escapeHtml(label)}</option>`).join('');
+      ].concat(window.clExtraThemes ? window.clExtraThemes() : []).map(([v, label]) => `<option value="${v}" ${(document.documentElement.getAttribute('data-theme')||'light')===v?'selected':''}>${escapeHtml(label)}</option>`).join('');
       openModal(`
         <h3>⚙️ ${escapeHtml(t('settingsBtn'))}</h3>
         <label class="field-label">${escapeHtml(t('themeTitle'))}</label>
@@ -9099,7 +9151,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
 
     // ===== Module: UI extras (topbar, compat, tabname, practice, speed, v19, v20 patches, witch) =====
 (function () {
-  const APP_NAME = 'ConLearn 22.7.0';
+  const APP_NAME = 'ConLearn 22.7.1';
 
   function patchDownloadNames() {
     const origClick = HTMLAnchorElement.prototype.click;
@@ -10136,7 +10188,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
 (function () {
   'use strict';
 
-  document.title = 'ConLearn 22.7.0';
+  document.title = 'ConLearn 22.7.1';
   const splashEl = document.getElementById('splash');
   
 
@@ -10145,7 +10197,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
       const iconSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#58cc02"/><text x="32" y="44" font-size="34" text-anchor="middle" fill="#fff" font-family="sans-serif" font-weight="900">C✨</text></svg>';
       const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
       const manifest = {
-        name: 'ConLearn 22.7.0',
+        name: 'ConLearn 22.7.1',
         short_name: 'ConLearn',
         start_url: '.',
         display: 'standalone',
@@ -10512,7 +10564,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
     document.getElementById('course-kind-toggle-btn').textContent = c.courseKind === 'world' ? t('kindWorld') : t('kindConlang');
     document.getElementById('course-name-input').value = c.name || '';
     document.getElementById('course-author-input').value = c.author || '';
-    document.getElementById('course-pin-input').value = '';
+    showCoursePin(c);
     document.getElementById('course-special-chars-input').value = c.specialChars || '';
 
     const fp = document.getElementById('settings-flag-preview');
@@ -10564,7 +10616,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
     if (pin && !/^\d{6}$/.test(pin)) return alert('PIN must be 6 digits.');
     c.name = document.getElementById('course-name-input').value.trim() || c.name;
     c.author = document.getElementById('course-author-input').value.trim();
-    if (pin) c.pin = pinHash(c.id, pin);
+    setCoursePinOnce(c, pin);
     c.specialChars = document.getElementById('course-special-chars-input').value.trim();
     const accInp = document.getElementById('course-accent-color-input');
     if (accInp) c.accentColor = accInp.value || '#58cc02';
@@ -10584,7 +10636,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
   window.exportAllCoursesBackup = function () {
     return triggerJsonDownload(
       { backupType: 'conlearn_all', version: 'v20', courses },
-      'ConLearn-22.7.0_backup.json'
+      'ConLearn-22.7.1_backup.json'
     );
   };
 
@@ -10897,6 +10949,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
     if (!les) return;
     let allOk = true;
     let anyChecked = false;
+    lessonCombo = 0;
 
     (les.tasks || []).forEach((task, idx) => {
       const fb = document.getElementById('pl-feedback-' + idx);
@@ -11674,7 +11727,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
           ['dark', t('themeDark')],
           ['warm', t('themeWarm')],
           ['emerald', t('themeEmerald')]
-        ].map(function (pair) {
+        ].concat(window.clExtraThemes ? window.clExtraThemes() : []).map(function (pair) {
           return '<option value="' + pair[0] + '" ' + (curTheme === pair[0] ? 'selected' : '') + '>' + escapeHtml(pair[1]) + '</option>';
         }).join('');
 
@@ -11726,7 +11779,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
             '</label>' +
             customList +
           '</div>' +
-          '<div style="text-align:center;color:var(--muted);font-size:12px;margin-top:8px;">ConLearn 22.7.0</div>' +
+          '<div style="text-align:center;color:var(--muted);font-size:12px;margin-top:8px;">ConLearn 22.7.1</div>' +
           '<div class="cl-v20-witch-secret" onclick="revealWitchQuestion()">🔮 ' + escapeHtml(t('hintWitchTitle')) + '</div>' +
           '<button type="button" class="btn btn-sm cl-p1-support-btn" onclick="openSupportAuthorModal()">💛 ' + escapeHtml(t('supportAuthorBtn')) + '</button>' +
           '<div style="display:flex;justify-content:flex-end;margin-top:14px;">' +
@@ -11799,7 +11852,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
               '<button type="button" class="v18-culture-btn" onclick="createFolderPrompt()">' + escapeHtml(t('newFolderBtn')) + '</button>' +
             '</div>' +
             bodyHtml +
-            '<div class="cl-v19-ver">ConLearn 22.7.0</div>' +
+            '<div class="cl-v19-ver">ConLearn 22.7.1</div>' +
           '</div>';
         triggerFadeIn(box);
       };
@@ -12299,7 +12352,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
       }
 
       function checkGithubUpdateSilent() {
-        var APP_VER = '22.7.0';
+        var APP_VER = '22.7.1';
         fetch('https://api.github.com/repos/azelixe/ConLearn/releases/latest', { cache: 'no-store' })
           .then(function (r) { return r.ok ? r.json() : null; })
           .then(function (data) {
@@ -13130,12 +13183,12 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
     var h = (document.documentElement.lang || '').slice(0, 2).toLowerCase();
     return TEXT[h] ? h : 'ru';
   }
-  window.clT = function (key) { return TEXT[lang()][key]; };
+  window.clFileT = function (key) { return TEXT[lang()][key]; };
 
   function relabel() {
     document.querySelectorAll('[data-cl-action]').forEach(function (b) {
       var share = b.dataset.clAction === 'share';
-      var label = (share ? '📤 ' : '💾 ') + window.clT(share ? 'share' : 'download');
+      var label = (share ? '📤 ' : '💾 ') + window.clFileT(share ? 'share' : 'download');
       if (b.textContent !== label) b.textContent = label;
     });
   }
@@ -13283,7 +13336,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
   async function downloadFile(file) {
     if (isNative()) {
       var fs = plugin('Filesystem');
-      if (!fs) { toast('❌ ' + window.clT('noPlugin') + ': Filesystem'); return false; }
+      if (!fs) { toast('❌ ' + window.clFileT('noPlugin') + ': Filesystem'); return false; }
       var name = stampName(file.name);
       var targets = [
         { directory: 'EXTERNAL_STORAGE', folder: 'Download/ConLearn', shown: 'Download/ConLearn' },
@@ -13300,15 +13353,15 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
             encoding: 'utf8',
             recursive: true
           });
-          toast('✅ ' + window.clT('saved') + ':\n' + window.clT('storage') + '/' + t.shown + '/' + name);
+          toast('✅ ' + window.clFileT('saved') + ':\n' + window.clFileT('storage') + '/' + t.shown + '/' + name);
           return true;
         } catch (e) {
           lastError = e;
           console.warn('ConLearn save failed:', t.shown, e);
         }
       }
-      toast('❌ ' + window.clT('saveFail') + ': ' + ((lastError && lastError.message) || lastError) +
-        '\n' + window.clT('useShare'));
+      toast('❌ ' + window.clFileT('saveFail') + ': ' + ((lastError && lastError.message) || lastError) +
+        '\n' + window.clFileT('useShare'));
       return false;
     }
 
@@ -13324,14 +13377,14 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
         await writable.write(file.content);
         await writable.close();
         // браузер не сообщает полный путь, только имя
-        toast('✅ ' + window.clT('saved') + ': ' + handle.name);
+        toast('✅ ' + window.clFileT('saved') + ': ' + handle.name);
         return true;
       } catch (e) {
         if (e && e.name === 'AbortError') return false;
       }
     }
     anchorDownload(file);
-    toast('⬇️ ' + window.clT('browser') + ': ' + file.name);
+    toast('⬇️ ' + window.clFileT('browser') + ': ' + file.name);
     return true;
   }
 
@@ -13341,7 +13394,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
       if (isNative()) {
         var fs = plugin('Filesystem');
         var share = plugin('Share');
-        if (!fs || !share) { toast('❌ ' + window.clT('noPlugin') + ': Filesystem/Share'); return false; }
+        if (!fs || !share) { toast('❌ ' + window.clFileT('noPlugin') + ': Filesystem/Share'); return false; }
         var res = await fs.writeFile({
           path: file.name,
           data: file.content,
@@ -13358,7 +13411,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
       }
       return downloadFile(file);
     } catch (e) {
-      if (!isCancel(e)) toast('❌ ' + window.clT('shareFail') + ': ' + (e.message || e));
+      if (!isCancel(e)) toast('❌ ' + window.clFileT('shareFail') + ': ' + (e.message || e));
       return false;
     }
   }
@@ -13412,7 +13465,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
       var oc = b.getAttribute('onclick') || '';
       if (!/downloadCourseJson|exportCourseJson/.test(oc) || b.dataset.clAction) return;
       b.dataset.clAction = 'download';
-      b.textContent = '💾 ' + window.clT('download');
+      b.textContent = '💾 ' + window.clFileT('download');
 
       var next = b.nextElementSibling;
       if (next && next.dataset.clAction === 'share') return;
@@ -13420,7 +13473,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
       s.type = 'button';
       s.className = b.className || 'btn btn-secondary btn-sm';
       s.dataset.clAction = 'share';
-      s.textContent = '📤 ' + window.clT('share');
+      s.textContent = '📤 ' + window.clFileT('share');
       s.clSourceOnclick = oc;
       b.parentElement.insertBefore(s, b.nextSibling);
     });
@@ -13514,13 +13567,13 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
     document.body.appendChild(overlay);
     function close() { overlay.remove(); }
 
-    box.appendChild(makeButton('📂 ' + window.clT('other'), function () { close(); openSystemPicker(input); }));
-    box.appendChild(makeButton('✖ ' + window.clT('cancel'), close));
+    box.appendChild(makeButton('📂 ' + window.clFileT('other'), function () { close(); openSystemPicker(input); }));
+    box.appendChild(makeButton('✖ ' + window.clFileT('cancel'), close));
 
     var files = await listFiles();
     if (!files.length) {
       var empty = document.createElement('p');
-      empty.textContent = window.clT('noFiles');
+      empty.textContent = window.clFileT('noFiles');
       box.appendChild(empty);
     }
     files.forEach(function (file) {
@@ -13535,7 +13588,7 @@ const normalized = normalizeCourseObject(Object.assign({}, data, { id: keepId })
           input.dispatchEvent(new Event('change', { bubbles: true }));
         } catch (e) {
           close();
-          alert(window.clT('openFail') + ': ' + (e.message || e));
+          alert(window.clFileT('openFail') + ': ' + (e.message || e));
         }
       }));
     });
