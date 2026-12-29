@@ -65,7 +65,7 @@ jobs:
           @'
           {
             "name": "conlearn-desktop",
-            "version": "22.7.0",
+            "version": "22.7.1",
             "description": "ConLearn Offline Language Constructor",
             "main": "main.js",
             "build": {
